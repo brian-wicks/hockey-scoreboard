@@ -33,8 +33,6 @@ export default function NewGameWizard({ isOpen, onClose, onStarted }: NewGameWiz
   const [step, setStep] = useState<WizardStep>("home");
   const [homeDraft, setHomeDraft] = useState<TeamDraft>(EMPTY_DRAFT);
   const [awayDraft, setAwayDraft] = useState<TeamDraft>(EMPTY_DRAFT);
-  const [saveHomeToLibrary, setSaveHomeToLibrary] = useState(true);
-  const [saveAwayToLibrary, setSaveAwayToLibrary] = useState(true);
   const [starting, setStarting] = useState(false);
 
   useEffect(() => {
@@ -42,8 +40,6 @@ export default function NewGameWizard({ isOpen, onClose, onStarted }: NewGameWiz
     setStep("home");
     setHomeDraft(EMPTY_DRAFT);
     setAwayDraft(EMPTY_DRAFT);
-    setSaveHomeToLibrary(true);
-    setSaveAwayToLibrary(true);
     setStarting(false);
   }, [isOpen]);
 
@@ -52,10 +48,11 @@ export default function NewGameWizard({ isOpen, onClose, onStarted }: NewGameWiz
   const handleStart = async () => {
     setStarting(true);
     try {
-      if (homeDraft.source === "new" && saveHomeToLibrary && homeDraft.identity.name.trim()) {
+      // Every new team goes into the library, so it can be picked for the next game.
+      if (homeDraft.source === "new" && homeDraft.identity.name.trim()) {
         await saveTeamToLibrary(homeDraft.identity.name.trim(), { ...homeDraft.identity, players: homeDraft.players });
       }
-      if (awayDraft.source === "new" && saveAwayToLibrary && awayDraft.identity.name.trim()) {
+      if (awayDraft.source === "new" && awayDraft.identity.name.trim()) {
         await saveTeamToLibrary(awayDraft.identity.name.trim(), { ...awayDraft.identity, players: awayDraft.players });
       }
       await startNewGame({ homeTeam: draftToTeamState(homeDraft), awayTeam: draftToTeamState(awayDraft) });
@@ -111,10 +108,6 @@ export default function NewGameWizard({ isOpen, onClose, onStarted }: NewGameWiz
             <ReviewStep
               homeDraft={homeDraft}
               awayDraft={awayDraft}
-              saveHomeToLibrary={saveHomeToLibrary}
-              saveAwayToLibrary={saveAwayToLibrary}
-              onToggleSaveHome={setSaveHomeToLibrary}
-              onToggleSaveAway={setSaveAwayToLibrary}
               onBack={() => setStep("away")}
               onStart={handleStart}
               starting={starting}

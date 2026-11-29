@@ -58,10 +58,7 @@ export default function TeamSelectStep({ side, onConfirm, onBack, otherSelection
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h3 className="text-[1.75rem] leading-[1.2] font-semibold">{sideLabel} team</h3>
-        <p className="text-sm text-muted mt-0.5">Pick a team from your library, or create a new one.</p>
-      </div>
+      <h3 className="text-[1.75rem] leading-[1.2] font-semibold">{sideLabel} team</h3>
 
       {otherSelection && (
         <div className={`flex items-center gap-3 p-3 ${insetClass}`}>
@@ -128,11 +125,10 @@ export default function TeamSelectStep({ side, onConfirm, onBack, otherSelection
             colorLabel={`${sideLabel} team color`}
             roster={roster}
             onRosterChange={setRoster}
-            rosterExpandedDefault={false}
             framed={false}
             logoInput="upload"
           />
-          <p className="text-xs text-muted">Roster is optional. You can add players later in Settings.</p>
+          <p className="text-xs text-muted">Roster is optional. You can add players later from the Teams tab in the game.</p>
           <Button onClick={handleCreateContinue} disabled={!identity.name.trim()} variant="primary" className="self-end">
             Continue
             <ChevronRight size={16} />

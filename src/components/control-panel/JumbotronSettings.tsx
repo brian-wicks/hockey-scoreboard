@@ -102,10 +102,7 @@ export default function JumbotronSettings({ gameState, updateState }: JumbotronS
   return (
     <Panel className="flex flex-col gap-8 max-w-3xl">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-xl font-semibold">Jumbotron</h2>
-          <p className="text-sm text-muted">Changes show on every open jumbotron straight away.</p>
-        </div>
+        <h2 className="text-xl font-semibold">Jumbotron</h2>
         <a
           href="/jumbotron"
           target="_blank"

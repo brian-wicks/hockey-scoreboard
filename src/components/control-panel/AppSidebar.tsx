@@ -1,7 +1,7 @@
-import { Bookmark, House, LayoutGrid, Settings } from "lucide-react";
+import { House, LayoutGrid, Settings, Users } from "lucide-react";
 import type { ComponentType } from "react";
 
-export type ActiveTab = "controls" | "settings" | "presets" | "streamdeck";
+export type ActiveTab = "controls" | "settings" | "teams" | "streamdeck";
 
 interface NavItem {
   id: ActiveTab;
@@ -12,7 +12,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { id: "controls", label: "Controls", icon: House },
   { id: "settings", label: "Settings", icon: Settings },
-  { id: "presets", label: "Teams", icon: Bookmark },
+  { id: "teams", label: "Teams", icon: Users },
   { id: "streamdeck", label: "Deck", icon: LayoutGrid },
 ];
 

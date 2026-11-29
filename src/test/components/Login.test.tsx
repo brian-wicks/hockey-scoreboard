@@ -15,7 +15,7 @@ describe("Login Component", () => {
     render(<Login />);
 
     expect(screen.getByText("Hockey Scoreboard")).toBeInTheDocument();
-    expect(screen.getByText(/Sign in with your Google account/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Sign in" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Sign in with Google/i }));
 

@@ -16,10 +16,7 @@ export default function LowerThirdPanel({ updateState, lowerThird }: LowerThirdP
   return (
     <Panel className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">Lower third</h2>
-          <p className="text-sm text-muted">A title and subtitle banner along the bottom of the overlay.</p>
-        </div>
+        <h2 className="text-lg font-semibold">Lower third</h2>
         <Button
           type="button"
           onClick={() => updateState({ lowerThird: { ...currentLowerThird, active: !currentLowerThird.active } })}

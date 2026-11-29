@@ -196,7 +196,6 @@ export const Login: React.FC = () => {
           <div className="flex flex-col gap-8 w-full max-w-xl mx-auto md:my-auto">
             <div className="flex flex-col gap-4">
               <h2 className="text-[1.75rem] leading-[1.2] font-semibold">Sign in</h2>
-              <p className="text-muted">Sign in with your Google account to get started.</p>
               <SignInButton onClick={login} className="w-full" />
               <p className="text-sm text-muted">
                 Or grab the{" "}

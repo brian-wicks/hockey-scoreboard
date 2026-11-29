@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Upload } from "lucide-react";
+import { Upload } from "lucide-react";
 import { PlayerPosition, TeamIdentity, TeamPlayer, useStore } from "../../store";
 import { ColorPicker } from "../control-panel/ui/ColorPicker";
 import { inputClass } from "../control-panel/ui/primitives";
@@ -18,7 +18,6 @@ interface TeamEditorFieldsProps {
   colorLabel: string;
   roster: TeamPlayer[];
   onRosterChange: (players: TeamPlayer[]) => void;
-  rosterExpandedDefault?: boolean;
   /** False when already nested inside another blurred/bordered container (e.g. a modal) — skips
    * this component's own outer glass panel so blur/border don't stack on top of the parent's. */
   framed?: boolean;
@@ -60,7 +59,6 @@ export default function TeamEditorFields({
   colorLabel,
   roster,
   onRosterChange,
-  rosterExpandedDefault = false,
   framed = true,
   logoInput = "url",
 }: TeamEditorFieldsProps) {
@@ -73,7 +71,6 @@ export default function TeamEditorFields({
   const [isDraggingLogo, setIsDraggingLogo] = useState(false);
   const logoFileInputRef = useRef<HTMLInputElement | null>(null);
   const [rosterDraft, setRosterDraft] = useState<TeamPlayer[]>(roster);
-  const [rosterExpanded, setRosterExpanded] = useState(rosterExpandedDefault);
   const rosterRef = useRef<HTMLDivElement | null>(null);
   const pendingFocusRef = useRef<string | undefined>(undefined);
   const lastSyncedRef = useRef<{ identity: TeamIdentityDraft; roster: TeamPlayer[] }>({
@@ -319,86 +316,76 @@ export default function TeamEditorFields({
                 {rosterDraft.length} players
               </span>
             </label>
+          </div>
+          <div ref={rosterRef} className="flex flex-col gap-2">
+            {rosterDraft.map((player) => (
+              <div key={player.id} className="grid grid-cols-[70px_1fr_74px_64px] gap-2">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={player.jerseyNumber}
+                  data-player-input={player.id}
+                  onChange={(e) => updateDraftPlayer(player.id, { jerseyNumber: sanitizeJerseyNumber(e.target.value) })}
+                  onBlur={(e) => commitDraftPlayer(player.id, { jerseyNumber: sanitizeJerseyNumber(e.target.value) }, true)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      commitDraftPlayer(
+                        player.id,
+                        { jerseyNumber: sanitizeJerseyNumber((e.target as HTMLInputElement).value) },
+                        true,
+                      );
+                      (e.target as HTMLInputElement).blur();
+                    }
+                  }}
+                  className={`${inputClass} tabular-nums`}
+                  placeholder="#"
+                />
+                <input
+                  type="text"
+                  value={player.name}
+                  onChange={(e) => updateDraftPlayer(player.id, { name: e.target.value })}
+                  onBlur={(e) => commitDraftPlayer(player.id, { name: e.target.value }, true)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      commitDraftPlayer(player.id, { name: (e.target as HTMLInputElement).value }, true);
+                      (e.target as HTMLInputElement).blur();
+                    }
+                  }}
+                  className={inputClass}
+                  placeholder="Player name"
+                />
+                <select
+                  value={player.position ?? ""}
+                  onChange={(e) => commitDraftPlayer(player.id, { position: e.target.value as PlayerPosition }, false)}
+                  className={`control-panel-select ${inputClass}`}
+                >
+                  <option value="">-</option>
+                  <option value="NM">NM</option>
+                  <option value="A">A</option>
+                  <option value="C">C</option>
+                </select>
+                <button
+                  type="button"
+                  aria-label="Remove player"
+                  title="Remove player"
+                  onClick={() => removePlayer(player.id)}
+                  className="px-2 py-2 bg-canvas border border-line hover:bg-surface rounded-sm text-xs font-semibold"
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+            {rosterDraft.length === 0 && <div className="text-xs text-muted">No players added.</div>}
             <button
               type="button"
-              onClick={() => setRosterExpanded((prev) => !prev)}
-              className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-canvas border border-line hover:bg-surface text-ink"
-              aria-label={rosterExpanded ? "Collapse roster" : "Expand roster"}
+              onClick={addPlayer}
+              className="mt-2 w-full px-3 py-2 bg-canvas border border-line hover:bg-surface rounded-sm text-xs font-semibold text-ink"
             >
-              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${rosterExpanded ? "rotate-180" : "rotate-0"}`} />
+              Add player
             </button>
           </div>
-          {rosterExpanded && (
-            <div ref={rosterRef} className="flex flex-col gap-2">
-              {rosterDraft.map((player) => (
-                <div key={player.id} className="grid grid-cols-[70px_1fr_74px_64px] gap-2">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={player.jerseyNumber}
-                    data-player-input={player.id}
-                    onChange={(e) => updateDraftPlayer(player.id, { jerseyNumber: sanitizeJerseyNumber(e.target.value) })}
-                    onBlur={(e) => commitDraftPlayer(player.id, { jerseyNumber: sanitizeJerseyNumber(e.target.value) }, true)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        commitDraftPlayer(
-                          player.id,
-                          { jerseyNumber: sanitizeJerseyNumber((e.target as HTMLInputElement).value) },
-                          true,
-                        );
-                        (e.target as HTMLInputElement).blur();
-                      }
-                    }}
-                    className={`${inputClass} tabular-nums`}
-                    placeholder="#"
-                  />
-                  <input
-                    type="text"
-                    value={player.name}
-                    onChange={(e) => updateDraftPlayer(player.id, { name: e.target.value })}
-                    onBlur={(e) => commitDraftPlayer(player.id, { name: e.target.value }, true)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        commitDraftPlayer(player.id, { name: (e.target as HTMLInputElement).value }, true);
-                        (e.target as HTMLInputElement).blur();
-                      }
-                    }}
-                    className={inputClass}
-                    placeholder="Player name"
-                  />
-                  <select
-                    value={player.position ?? ""}
-                    onChange={(e) => commitDraftPlayer(player.id, { position: e.target.value as PlayerPosition }, false)}
-                    className={`control-panel-select ${inputClass}`}
-                  >
-                    <option value="">-</option>
-                    <option value="NM">NM</option>
-                    <option value="A">A</option>
-                    <option value="C">C</option>
-                  </select>
-                  <button
-                    type="button"
-                    aria-label="Remove player"
-                    title="Remove player"
-                    onClick={() => removePlayer(player.id)}
-                    className="px-2 py-2 bg-canvas border border-line hover:bg-surface rounded-sm text-xs font-semibold"
-                  >
-                    Remove
-                  </button>
-                </div>
-              ))}
-              {rosterDraft.length === 0 && <div className="text-xs text-muted">No players added.</div>}
-              <button
-                type="button"
-                onClick={addPlayer}
-                className="mt-2 w-full px-3 py-2 bg-canvas border border-line hover:bg-surface rounded-sm text-xs font-semibold text-ink"
-              >
-                Add player
-              </button>
-            </div>
-          )}
         </div>
       </div>
     </div>

@@ -55,8 +55,8 @@ describe("NewGameWizard", () => {
     expect(await screen.findByText("Review and start")).toBeInTheDocument();
     expect(screen.getByText("Ice Wolves")).toBeInTheDocument();
     expect(screen.getByText("Boston Bruins")).toBeInTheDocument();
-    // Only the newly-created home team offers a "save to library" checkbox.
-    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+    // There's no opt-out: the newly created home team is always saved.
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Start game"));
 

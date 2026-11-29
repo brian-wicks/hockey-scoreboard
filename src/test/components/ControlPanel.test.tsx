@@ -30,7 +30,7 @@ vi.mock("../../components/control-panel/EventLogPanel", () => ({ default: () => 
 vi.mock("../../components/control-panel/LowerThirdPanel", () => ({ default: () => <div>Lower Third</div> }));
 vi.mock("../../components/control-panel/PreshowControlsPanel", () => ({ default: () => <div>Pre-show Controls</div> }));
 vi.mock("../../components/control-panel/SettingsPanel", () => ({ default: () => <div>Settings</div> }));
-vi.mock("../../components/control-panel/PresetsPanel", () => ({ default: () => <div>Presets</div> }));
+vi.mock("../../components/control-panel/TeamsPanel", () => ({ default: () => <div>Team editor</div> }));
 vi.mock("../../components/StreamDeckPanel", () => ({ default: () => <div>StreamDeck</div> }));
 vi.mock("../../components/control-panel/ShareModal", () => ({ default: () => <div>ShareModal</div> }));
 
@@ -111,7 +111,7 @@ describe("ControlPanel Component", () => {
 
     // Switch to Teams
     fireEvent.click(screen.getAllByRole("button", { name: /Teams/i })[0]);
-    expect(screen.getByText("Presets", { selector: 'div' })).toBeInTheDocument();
+    expect(screen.getByText("Team editor")).toBeInTheDocument();
 
     // Switch to Stream Deck (sidebar label is shortened to "Deck" to stay one line)
     fireEvent.click(screen.getAllByRole("button", { name: /^Deck$/i })[0]);
@@ -159,10 +159,10 @@ describe("ControlPanel Component", () => {
     });
 
     it("stays on Controls when the URL asks for a tab they can't use", () => {
-      for (const tab of ["settings", "presets"]) {
+      for (const tab of ["settings", "teams"]) {
         const { unmount } = renderAt(`/operate/op-1?tab=${tab}`);
         expect(screen.getByText("Clock")).toBeInTheDocument();
-        expect(screen.queryByText("Presets")).not.toBeInTheDocument();
+        expect(screen.queryByText("Team editor")).not.toBeInTheDocument();
         expect(screen.queryByText("Settings")).not.toBeInTheDocument();
         unmount();
       }

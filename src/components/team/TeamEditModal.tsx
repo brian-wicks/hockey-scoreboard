@@ -65,7 +65,6 @@ export default function TeamEditModal({ entry, onClose }: TeamEditModalProps) {
             colorLabel="Team color"
             roster={roster}
             onRosterChange={setRoster}
-            rosterExpandedDefault={roster.length > 0}
             framed={false}
             logoInput="upload"
           />

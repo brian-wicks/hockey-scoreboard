@@ -8,9 +8,9 @@ import ControlPanelHeader from "./control-panel/ControlPanelHeader";
 import EventLogPanel from "./control-panel/EventLogPanel";
 import GameActionsPanel from "./control-panel/GameActionsPanel";
 import LowerThirdPanel from "./control-panel/LowerThirdPanel";
-import PresetsPanel from "./control-panel/PresetsPanel";
 import PreshowControlsPanel from "./control-panel/PreshowControlsPanel";
 import SettingsPanel from "./control-panel/SettingsPanel";
+import TeamsPanel from "./control-panel/TeamsPanel";
 import TeamControls from "./control-panel/TeamControls";
 import StreamDeckPanel from "./StreamDeckPanel";
 import ShareModal from "./control-panel/ShareModal";
@@ -33,7 +33,7 @@ export default function ControlPanel() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
-  const validTabs: ActiveTab[] = isOperator ? OPERATOR_TABS : ["controls", "settings", "presets", "streamdeck"];
+  const validTabs: ActiveTab[] = isOperator ? OPERATOR_TABS : ["controls", "settings", "teams", "streamdeck"];
   const initialTab = validTabs.includes(requestedTab as ActiveTab) ? (requestedTab as ActiveTab) : "controls";
   const [activeTab, setActiveTab] = useState<ActiveTab>(initialTab);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
@@ -126,8 +126,8 @@ export default function ControlPanel() {
               </div>
             ) : activeTab === "settings" ? (
               <SettingsPanel gameState={gameState} updateState={updateState} />
-            ) : activeTab === "presets" ? (
-              <PresetsPanel gameState={gameState} updateState={updateState} />
+            ) : activeTab === "teams" ? (
+              <TeamsPanel gameState={gameState} updateState={updateState} />
             ) : activeTab === "streamdeck" ? (
               <StreamDeckPanel />
             ) : null}

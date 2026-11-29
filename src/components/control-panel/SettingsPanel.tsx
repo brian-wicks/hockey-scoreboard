@@ -1,12 +1,11 @@
 import { useState } from "react";
-import { Keyboard, Users, FileText, MonitorPlay } from "lucide-react";
-import { GameState, TeamState, useStore } from "../../store";
+import { Keyboard, FileText, MonitorPlay } from "lucide-react";
+import { GameState, useStore } from "../../store";
 import { getBaseUrl } from "../../lib/localMode";
 import { UpdateGameState } from "./types";
 import ShortcutEditor from "./ShortcutEditor";
 import PdfLayoutSettings from "./PdfLayoutSettings";
 import JumbotronSettings from "./JumbotronSettings";
-import TeamEditorFields from "../team/TeamEditorFields";
 
 interface SettingsPanelProps {
   gameState: GameState;
@@ -16,22 +15,18 @@ interface SettingsPanelProps {
 const SHORTCUT_GROUPS = [
   {
     title: "Clock",
-    description: "Start/stop and adjust game time.",
     actions: ["toggleClock", "clockIncrease", "clockDecrease", "prevPeriod", "nextPeriod"] as const,
   },
   {
     title: "Scoring",
-    description: "Increment or revoke goals.",
     actions: ["homeScoreUp", "awayScoreUp", "homeScoreDown", "awayScoreDown"] as const,
   },
   {
     title: "Shots",
-    description: "Adjust shots on goal.",
     actions: ["homeShotsUp", "awayShotsUp", "homeShotsDown", "awayShotsDown"] as const,
   },
   {
     title: "Penalties",
-    description: "Add or remove active penalties.",
     actions: [
       "homePenaltyAdd",
       "awayPenaltyAdd",
@@ -43,16 +38,12 @@ const SHORTCUT_GROUPS = [
 
 export default function SettingsPanel({ gameState, updateState }: SettingsPanelProps) {
   const { keyboardShortcuts, updateShortcut, resetShortcuts } = useStore();
-  const [settingsTab, setSettingsTab] = useState<"teams" | "jumbotron" | "shortcuts" | "pdf">("teams");
+  const [settingsTab, setSettingsTab] = useState<"jumbotron" | "shortcuts" | "pdf">("jumbotron");
 
   const baseUrl = (() => {
     const envBase = getBaseUrl();
     return envBase.replace(/\/+$/, "");
   })();
-
-  const updateTeam = (team: "home" | "away", updates: Partial<TeamState>) => {
-    updateState({ [`${team}Team`]: { ...gameState[`${team}Team`], ...updates } });
-  };
 
   const shortcutsByAction = new Map(keyboardShortcuts.map((shortcut, index) => [shortcut.action, { shortcut, index }]));
   const groupedActions = new Set(SHORTCUT_GROUPS.flatMap((group) => [...group.actions]));
@@ -63,17 +54,6 @@ export default function SettingsPanel({ gameState, updateState }: SettingsPanelP
   return (
     <div className="flex flex-col gap-6">
       <div className="inline-flex self-start rounded-sm border border-line bg-canvas p-1 gap-1">
-        <button
-          type="button"
-          onClick={() => setSettingsTab("teams")}
-          className={`flex items-center gap-2 rounded-sm px-3 py-2 text-sm font-semibold transition-colors ${
-            settingsTab === "teams"
-              ? "bg-ink border border-ink text-canvas"
-              : "border border-transparent text-muted hover:text-ink"
-          }`}
-        >
-          <Users size={15} /> Teams and rosters
-        </button>
         <button
           type="button"
           onClick={() => setSettingsTab("jumbotron")}
@@ -109,37 +89,6 @@ export default function SettingsPanel({ gameState, updateState }: SettingsPanelP
         </button>
       </div>
 
-      {settingsTab === "teams" && (
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-        <TeamEditorFields
-          title="Home team settings"
-          identity={{
-            name: gameState.homeTeam.name,
-            abbreviation: gameState.homeTeam.abbreviation,
-            logo: gameState.homeTeam.logo,
-            color: gameState.homeTeam.color,
-          }}
-          onIdentityCommit={(updates) => updateTeam("home", updates)}
-          colorLabel="Home team color"
-          roster={gameState.homeTeam.players ?? []}
-          onRosterChange={(players) => updateTeam("home", { players })}
-        />
-        <TeamEditorFields
-          title="Away team settings"
-          identity={{
-            name: gameState.awayTeam.name,
-            abbreviation: gameState.awayTeam.abbreviation,
-            logo: gameState.awayTeam.logo,
-            color: gameState.awayTeam.color,
-          }}
-          onIdentityCommit={(updates) => updateTeam("away", updates)}
-          colorLabel="Away team color"
-          roster={gameState.awayTeam.players ?? []}
-          onRosterChange={(players) => updateTeam("away", { players })}
-        />
-      </div>
-      )}
-
       {settingsTab === "jumbotron" && <JumbotronSettings gameState={gameState} updateState={updateState} />}
 
       {settingsTab === "shortcuts" && (
@@ -157,16 +106,13 @@ export default function SettingsPanel({ gameState, updateState }: SettingsPanelP
           </button>
         </div>
         <div className="text-sm text-muted mb-4">
-          Note: Keyboard shortcuts only work on the Controls tab, not in Settings.
+          Shortcuts work on the Controls and Deck tabs.
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-8 gap-y-6">
           {SHORTCUT_GROUPS.map((group) => (
             <section key={group.title}>
-              <div className="mb-3">
-                <h3 className="text-sm font-semibold text-ink">{group.title}</h3>
-                <p className="text-xs text-muted mt-1">{group.description}</p>
-              </div>
+              <h3 className="text-sm font-semibold text-ink mb-3">{group.title}</h3>
               <div className="flex flex-col border-t border-line">
                 {group.actions.map((action) => {
                   const entry = shortcutsByAction.get(action);
@@ -186,10 +132,7 @@ export default function SettingsPanel({ gameState, updateState }: SettingsPanelP
 
       {ungroupedShortcuts.length > 0 && (
         <section className="bg-canvas border border-line rounded-sm p-6">
-          <div className="mb-3">
-            <h3 className="text-sm font-semibold text-ink">Other</h3>
-            <p className="text-xs text-muted mt-1">Shortcuts not assigned to a standard group.</p>
-          </div>
+          <h3 className="text-sm font-semibold text-ink mb-3">Other</h3>
           <div className="flex flex-col border-t border-line">
             {ungroupedShortcuts.map(({ shortcut, index }) => (
               <ShortcutEditor key={index} shortcut={shortcut} onUpdate={(updated) => updateShortcut(index, updated)} />
