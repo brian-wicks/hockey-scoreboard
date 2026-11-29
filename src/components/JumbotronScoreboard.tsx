@@ -3,6 +3,7 @@ import { useStore } from "../store";
 import { formatClockDisplay, formatPenaltyTimeMs, livePenaltyMs } from "../utils/clock";
 import { useLiveClockMs } from "../hooks/useClockDisplay";
 import CornerFrame from "./jumbotron/CornerFrame";
+import FitFrame from "./jumbotron/FitFrame";
 import RinkBoard from "./jumbotron/RinkBoard";
 
 function formatPeriodLabel(period: string | undefined | null) {
@@ -111,7 +112,7 @@ export default function JumbotronScoreboard() {
   const inCorner = gameState?.jumbotronLayout === "rink";
   const matchScreenPixels = gameState?.jumbotronMatchScreenPixels !== false;
 
-  if (inCorner && gameState?.jumbotronCornerDesign === "rink") {
+  if (gameState?.jumbotronDesign === "rink") {
     const rinkTeam = (team: typeof homeTeam) => ({
       name: (team.name || team.abbreviation || "").trim(),
       logo: team.logo,
@@ -120,22 +121,25 @@ export default function JumbotronScoreboard() {
     });
     const rinkPenalties = (rows: typeof homePenaltyRows) =>
       rows.filter((row) => row.number).map(({ id, number, remaining }) => ({ id, number, remaining }));
-    return (
-      <CornerFrame matchScreenPixels={matchScreenPixels}>
-        <RinkBoard
-          home={rinkTeam(homeTeam)}
-          away={rinkTeam(awayTeam)}
-          clock={displayTime}
-          period={period}
-          homePenalties={rinkPenalties(homePenaltyRows)}
-          awayPenalties={rinkPenalties(awayPenaltyRows)}
-          goal={
-            jumbotronGoalHighlight
-              ? { teamName: highlightTeamLabel, scorer: jumbotronGoalHighlight.scorer, assists: highlightAssistText }
-              : null
-          }
-        />
-      </CornerFrame>
+    const rinkBoard = (
+      <RinkBoard
+        home={rinkTeam(homeTeam)}
+        away={rinkTeam(awayTeam)}
+        clock={displayTime}
+        period={period}
+        homePenalties={rinkPenalties(homePenaltyRows)}
+        awayPenalties={rinkPenalties(awayPenaltyRows)}
+        goal={
+          jumbotronGoalHighlight
+            ? { teamName: highlightTeamLabel, scorer: jumbotronGoalHighlight.scorer, assists: highlightAssistText }
+            : null
+        }
+      />
+    );
+    return inCorner ? (
+      <CornerFrame matchScreenPixels={matchScreenPixels}>{rinkBoard}</CornerFrame>
+    ) : (
+      <FitFrame>{rinkBoard}</FitFrame>
     );
   }
 

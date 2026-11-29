@@ -11,7 +11,7 @@ interface JumbotronSettingsProps {
 }
 
 type Layout = NonNullable<GameState["jumbotronLayout"]>;
-type CornerDesign = NonNullable<GameState["jumbotronCornerDesign"]>;
+type Design = NonNullable<GameState["jumbotronDesign"]>;
 
 /** A screen outline with the board drawn where it'll appear. */
 function LayoutDiagram({ layout }: { layout: Layout }) {
@@ -95,9 +95,9 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 export default function JumbotronSettings({ gameState, updateState }: JumbotronSettingsProps) {
   const layout: Layout = gameState.jumbotronLayout ?? "standard";
-  const design: CornerDesign = gameState.jumbotronCornerDesign ?? "standard";
+  const design: Design = gameState.jumbotronDesign ?? "standard";
   const inCorner = layout === "rink";
-  const usesRinkDesign = inCorner && design === "rink";
+  const usesRinkDesign = design === "rink";
 
   return (
     <Panel className="flex flex-col gap-8 max-w-3xl">
@@ -132,24 +132,26 @@ export default function JumbotronSettings({ gameState, updateState }: JumbotronS
         </div>
       </Section>
 
-      {inCorner && (
-        <Section title="Design in the corner">
-          <div role="radiogroup" aria-label="Design in the corner" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <ChoiceCard
-              selected={design === "standard"}
-              onSelect={() => updateState({ jumbotronCornerDesign: "standard" })}
-              title="Redesigned jumbotron"
-              description="The redesigned board, sized down to fit the corner."
-            />
-            <ChoiceCard
-              selected={design === "rink"}
-              onSelect={() => updateState({ jumbotronCornerDesign: "rink" })}
-              title="Rink scoreboard"
-              description="Matches the rink's own scoreboard software, position for position."
-            />
-          </div>
-        </Section>
-      )}
+      <Section title="Design">
+        <div role="radiogroup" aria-label="Design" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <ChoiceCard
+            selected={design === "standard"}
+            onSelect={() => updateState({ jumbotronDesign: "standard" })}
+            title="Redesigned jumbotron"
+            description="Team logos, colour gradients and the large clock."
+          />
+          <ChoiceCard
+            selected={design === "rink"}
+            onSelect={() => updateState({ jumbotronDesign: "rink" })}
+            title="Rink scoreboard"
+            description={
+              inCorner
+                ? "Matches the rink's own scoreboard software, position for position."
+                : "Matches the rink's own scoreboard software, scaled up to fill the screen."
+            }
+          />
+        </div>
+      </Section>
 
       <Section title="Display">
         <div className="flex flex-col divide-y divide-line border-y border-line">

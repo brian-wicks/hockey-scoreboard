@@ -11,12 +11,19 @@ const state = (extra: Partial<GameState> = {}) =>
 describe("JumbotronSettings", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("starts on full screen with only the gradients option", () => {
+  it("starts on full screen with the redesigned jumbotron", () => {
     render(<JumbotronSettings gameState={state()} updateState={updateState} />);
     expect(screen.getByRole("radio", { name: /Full screen/ })).toHaveAttribute("aria-checked", "true");
-    expect(screen.queryByRole("radio", { name: /Rink scoreboard/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Redesigned jumbotron/ })).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByText("Setting up at the rink")).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Match screen pixels/)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Open jumbotron/ })).toHaveAttribute("href", "/jumbotron");
+  });
+
+  it("offers the rink scoreboard design on a full screen too", () => {
+    render(<JumbotronSettings gameState={state()} updateState={updateState} />);
+    fireEvent.click(screen.getByRole("radio", { name: /Rink scoreboard/ }));
+    expect(updateState).toHaveBeenCalledWith({ jumbotronDesign: "rink" });
   });
 
   it("switches to the rink LED corner", () => {
@@ -41,7 +48,7 @@ describe("JumbotronSettings", () => {
     expect(screen.getByText("Setting up at the rink")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("radio", { name: /Rink scoreboard/ }));
-    expect(updateState).toHaveBeenCalledWith({ jumbotronCornerDesign: "rink" });
+    expect(updateState).toHaveBeenCalledWith({ jumbotronDesign: "rink" });
 
     const pixels = screen.getByLabelText(/Match screen pixels/);
     expect(pixels).toBeChecked();
@@ -57,7 +64,7 @@ describe("JumbotronSettings", () => {
 
     rerender(
       <JumbotronSettings
-        gameState={state({ jumbotronLayout: "rink", jumbotronCornerDesign: "rink" })}
+        gameState={state({ jumbotronLayout: "rink", jumbotronDesign: "rink" })}
         updateState={updateState}
       />
     );

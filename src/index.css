@@ -1246,6 +1246,22 @@
   container-type: size;
 }
 
+/* Full screen with the rink design: the same 800×360 board, scaled up by FitFrame. */
+.fit-root {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fit-board {
+  position: relative;
+  flex: none;
+  width: 800px;
+  height: 360px;
+  overflow: hidden;
+  background: #000;
+}
+
 /* The full-screen goal card is sized by width alone; a 20:9 corner needs a height cap. */
 .corner-board .jumbotron-goal-scorer {
   font-size: min(calc(200cqw / var(--goal-line-ch, 16)), 40cqh);

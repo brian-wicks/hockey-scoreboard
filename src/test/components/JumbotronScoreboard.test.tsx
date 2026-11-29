@@ -94,7 +94,7 @@ describe("JumbotronScoreboard", () => {
         homeTeam: { ...baseState.homeTeam, name: "Newcastle Wildcats B", score: 4, shots: 21 },
         awayTeam: { ...baseState.awayTeam, name: "Hull Ice Hogs B" },
         jumbotronLayout: "rink",
-        jumbotronCornerDesign: "rink",
+        jumbotronDesign: "rink",
         ...extra,
       }) as typeof baseState;
 
@@ -146,11 +146,22 @@ describe("JumbotronScoreboard", () => {
     });
 
     it("draws the redesigned jumbotron in the corner by default", () => {
-      currentState = rinkState({ jumbotronCornerDesign: undefined });
+      currentState = rinkState({ jumbotronDesign: undefined });
       render(<JumbotronScoreboard />);
       expect(screen.getByTestId("corner-board")).toContainElement(screen.getByTestId("jumbotron-standard"));
       expect(screen.queryByTestId("rink-board")).not.toBeInTheDocument();
       expect(screen.getByText("2ND PERIOD")).toBeInTheDocument();
+    });
+
+    it("scales the rink scoreboard to fill a full screen", () => {
+      vi.spyOn(window, "innerWidth", "get").mockReturnValue(1920);
+      vi.spyOn(window, "innerHeight", "get").mockReturnValue(1080);
+      currentState = rinkState({ jumbotronLayout: "standard" });
+      render(<JumbotronScoreboard />);
+      expect(screen.queryByTestId("corner-board")).not.toBeInTheDocument();
+      // 1920 / 800 = 2.4 and 1080 / 360 = 3, so the width decides.
+      expect(screen.getByTestId("fit-board")).toHaveAttribute("data-zoom", "2.4");
+      expect(screen.getByTestId("fit-board")).toContainElement(screen.getByTestId("rink-board"));
     });
 
     it("shows a goal inside the board", () => {

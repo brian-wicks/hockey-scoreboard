@@ -127,8 +127,8 @@ export interface GameState {
   jumbotronLayout?: "standard" | "rink";
   /** Rink layout only: size the board in screen pixels on high-density displays. Defaults to on. */
   jumbotronMatchScreenPixels?: boolean;
-  /** Corner layout only: the redesigned jumbotron shrunk into the corner, or the rink software's design. Defaults to "standard", the redesigned one. */
-  jumbotronCornerDesign?: "rink" | "standard";
+  /** The redesigned jumbotron, or the rink software's design. Applies full screen and in the corner. Defaults to "standard", the redesigned one. */
+  jumbotronDesign?: "rink" | "standard";
   lowerThird?: {
     active: boolean;
     title: string;
