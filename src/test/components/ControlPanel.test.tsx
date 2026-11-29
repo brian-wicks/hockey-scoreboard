@@ -118,6 +118,28 @@ describe("ControlPanel Component", () => {
     expect(screen.getByText("StreamDeck")).toBeInTheDocument();
   });
 
+  it("flashes in the last ten seconds on Controls and Deck, but not Settings or Teams", () => {
+    vi.mocked(useStore).mockReturnValue({
+      gameState: { ...baseGameState, clock: { timeRemaining: 9000, isRunning: true, lastUpdate: Date.now() } },
+      updateState: vi.fn(),
+      isViewer: false,
+      user: { uid: "123" },
+      ensureInitialized: vi.fn(),
+    } as any);
+
+    renderControlPanel();
+    expect(screen.getByTestId("final-seconds-period")).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole("button", { name: /^Deck$/i })[0]);
+    expect(screen.getByTestId("final-seconds-period")).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole("button", { name: /Settings/i })[0]);
+    expect(screen.queryByTestId("final-seconds-period")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole("button", { name: /Teams/i })[0]);
+    expect(screen.queryByTestId("final-seconds-period")).not.toBeInTheDocument();
+  });
+
   it("renders nothing if gameState is null", () => {
     vi.mocked(useStore).mockReturnValue({
       gameState: null,

@@ -6,6 +6,7 @@ import AppSidebar, { ActiveTab, OPERATOR_TABS } from "./control-panel/AppSidebar
 import ClockControl from "./control-panel/ClockControl";
 import ControlPanelHeader from "./control-panel/ControlPanelHeader";
 import EventLogPanel from "./control-panel/EventLogPanel";
+import FinalSecondsFlash from "./control-panel/FinalSecondsFlash";
 import GameActionsPanel from "./control-panel/GameActionsPanel";
 import LowerThirdPanel from "./control-panel/LowerThirdPanel";
 import PreshowControlsPanel from "./control-panel/PreshowControlsPanel";
@@ -72,6 +73,14 @@ export default function ControlPanel() {
 
   return (
     <div className="ui relative min-h-screen bg-canvas">
+      {(activeTab === "controls" || activeTab === "streamdeck") && (
+        <FinalSecondsFlash
+          clock={clock}
+          homePenalties={homeTeam.penalties}
+          awayPenalties={awayTeam.penalties}
+          serverTimeOffsetMs={serverTimeOffsetMs}
+        />
+      )}
       <div className="relative z-10 flex flex-col min-h-screen">
         <ControlPanelHeader
           isConnected={isConnected}
