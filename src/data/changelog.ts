@@ -11,6 +11,32 @@ export interface ChangelogEntry {
 
 export const changelogEntries: ChangelogEntry[] = [
   {
+    version: '1.15.4',
+    date: '2026-11-29',
+    sections: {
+      added: [
+        'Add a rink LED corner layout to the jumbotron, for rinks whose LED controller captures the top-left 800×360 of the laptop screen.',
+        'Add the original rink scoreboard design to the jumbotron, full screen or in the corner.',
+        'Add a board size slider for the corner layout.',
+        'Add zoom shortcuts to the desktop app. Each window keeps its own zoom.',
+      ],
+      changed: [
+        'Move the jumbotron settings to their own tab in Settings.',
+        'Move the overlay show and hide button to the clock panel.',
+        'The Teams tab in a game now edits both teams and their rosters.',
+        'Every new team is saved to the team library.',
+      ],
+      fixed: [
+        'Fix the desktop app failing when a screen reported a connection problem.',
+      ],
+      removed: [
+        'Remove the saved team list from the Teams tab in a game.',
+        'Remove the roster show and hide toggle.',
+        'Remove helper text that repeated what was already on screen.',
+      ],
+    },
+  },
+  {
     version: '1.15.3',
     date: '2026-11-17',
     sections: {
