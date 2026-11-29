@@ -136,6 +136,8 @@ export interface GameState {
     title: string;
     subtitle?: string;
   };
+  /** How the overlay draws the lower third. Defaults to "ticker". */
+  lowerThirdStyle?: "ticker" | "card";
   preshow?: PreshowSettings;
   jumbotronGoalHighlight?: {
     team: "home" | "away";

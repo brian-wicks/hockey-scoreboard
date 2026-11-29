@@ -154,4 +154,38 @@ describe("Overlay Component", () => {
 
     expect(screen.getByText("10 - 2:00")).toBeInTheDocument();
   });
+  
+  it("shows a goal in place of the operator's lower third, then gives it back when the goal clears", () => {
+    vi.spyOn(Date, "now").mockReturnValue(1_000);
+    const updateState = vi.fn();
+    const lowerThird = { active: true, title: "Second intermission", subtitle: "" };
+    const goalHighlight = { team: "home", scorer: "17 Jordan Miller", assist1: "9 Sam Patel", expiresAt: 16_000 };
+    const mockStore = (jumbotronGoalHighlight: unknown) =>
+      vi.mocked(useStore).mockReturnValue({
+        gameState: { ...baseGameState, lowerThird, jumbotronGoalHighlight },
+        ensureInitialized: vi.fn(),
+        updateState,
+        serverTimeOffsetMs: 0,
+      } as any);
+
+    mockStore(null);
+    const { rerender } = render(<Overlay />);
+    mockStore(goalHighlight);
+    rerender(<Overlay />);
+    const shown = () => screen.getAllByTestId("lower-third").filter((el) => el.classList.contains("lt-show"));
+    expect(shown()).toHaveLength(1);
+    expect(shown()[0]).toHaveTextContent("#17 Jordan Miller");
+    expect(shown()[0]).not.toHaveTextContent("Second intermission");
+    // The goal is drawn after, so on top of, the operator's message as it slides away.
+    const [first, second] = screen.getAllByTestId("lower-third");
+    expect(second).toBe(shown()[0]);
+    expect(first).toHaveClass("lt-hide");
+
+    mockStore(null);
+    rerender(<Overlay />);
+    expect(shown()).toHaveLength(1);
+    expect(shown()[0]).toHaveTextContent("Second intermission");
+    // Clearing the goal never rewrites the operator's text.
+    for (const [patch] of updateState.mock.calls) expect(patch).not.toHaveProperty("lowerThird");
   });
+});

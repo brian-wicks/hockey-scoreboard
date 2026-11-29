@@ -96,18 +96,16 @@ export default function JumbotronScoreboard() {
     if (remainingMs <= 0) {
       updateState({
         jumbotronGoalHighlight: null,
-        lowerThird: { ...lowerThird, active: false },
       });
       return;
     }
     const timer = window.setTimeout(() => {
       updateState({
         jumbotronGoalHighlight: null,
-        lowerThird: { ...lowerThird, active: false },
       });
     }, remainingMs + 50);
     return () => window.clearTimeout(timer);
-  }, [jumbotronGoalHighlight?.expiresAt, serverTimeOffsetMs, updateState, lowerThird]);
+  }, [jumbotronGoalHighlight?.expiresAt, serverTimeOffsetMs, updateState]);
 
   const inCorner = gameState?.jumbotronLayout === "rink";
   const matchScreenPixels = gameState?.jumbotronMatchScreenPixels !== false;

@@ -197,6 +197,8 @@ interface GameState {
     title: string;
     subtitle?: string;
   };
+  /** How the overlay draws the lower third. Defaults to "ticker". */
+  lowerThirdStyle?: "ticker" | "card";
   preshow?: {
     view: "teams" | "home" | "away";
     rosterPage: number;

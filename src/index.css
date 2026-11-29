@@ -112,71 +112,201 @@
   color: rgba(255, 255, 255, 0.7);
 }
 
-.lower-third {
+/* Lower thirds. Sized in px to match the scoreboard bug at the top of the overlay. */
+
+/* One line that shrinks to fit (see FitText), then ends in an ellipsis. */
+.lt-fit {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Ticker style: a strip along the bottom edge. */
+.lt-ticker {
   position: absolute;
-  bottom: 4vh;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(92vw, 1400px);
-  background: rgba(248, 250, 252, 0.92);
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  border-radius: 16px;
-  padding: 18px 28px;
+  left: 0;
+  right: 0;
+  bottom: 0;
   display: flex;
+  align-items: stretch;
+  height: 68px;
+  background: #0a0a0a;
+  color: #ffffff;
+  border-top: 4px solid var(--lt-team, #3f3f46);
+  text-transform: uppercase;
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+.lt-ticker-chip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 24px 0 28px;
+  background: var(--lt-team, #18181b);
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+}
+
+.lt-ticker-logo {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+
+.lt-ticker-body {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  align-self: center;
+  gap: 22px;
+  min-width: 0;
+  padding: 0 28px;
+}
+
+.lt-ticker-title {
+  flex: 0 1 auto;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+
+/* Takes the space the title leaves, but always keeps some. */
+.lt-ticker-subtitle {
+  flex: 1 1 0;
+  min-width: 25%;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: #d4d4d8;
+}
+
+.lt-ticker.lt-show {
+  animation: ltTickerIn 400ms cubic-bezier(0.2, 0.85, 0.2, 1) both;
+}
+
+.lt-ticker.lt-hide {
+  animation: ltTickerOut 320ms cubic-bezier(0.6, 0, 0.8, 0.2) both;
+}
+
+@keyframes ltTickerIn {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+
+@keyframes ltTickerOut {
+  from { transform: none; }
+  to { transform: translateY(100%); }
+}
+
+/* Card style: a team colour block saying GOAL. Once the block is in place, the white card
+ * slides out from underneath it. */
+.lt-card {
+  position: absolute;
+  left: 32px;
+  bottom: 32px;
+  max-width: calc(100% - 64px);
+  display: flex;
+  align-items: stretch;
+  text-transform: uppercase;
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.25));
+}
+
+.lt-card-block {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: flex;
+  align-items: center;
   justify-content: center;
-  text-align: center;
-  clip-path: inset(0 100% 0 0);
-  pointer-events: none;
+  padding: 0 22px;
+  background: var(--lt-team, #18181b);
+  color: #ffffff;
 }
 
-.lower-third-show {
-  animation: lowerThirdReveal 360ms cubic-bezier(0.2, 0.85, 0.2, 1) forwards;
-  pointer-events: auto;
+.lt-card.lt-message .lt-card-block {
+  min-width: 10px;
+  padding: 0;
 }
 
-.lower-third-hide {
-  animation: lowerThirdHide 320ms cubic-bezier(0.2, 0.85, 0.2, 1) forwards;
-  pointer-events: none;
+.lt-card-label {
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
 }
 
-@keyframes lowerThirdReveal {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-  }
+/* Clips the card so it appears to come out from under the block's right edge. */
+.lt-card-clip {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
 }
 
-@keyframes lowerThirdHide {
-  from {
-    clip-path: inset(0 0 0 0);
-  }
-  to {
-    clip-path: inset(0 0 0 100%);
-  }
-}
-
-.lower-third-content {
+.lt-card-body {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  justify-content: center;
+  gap: 2px;
+  height: 100%;
+  min-width: 0;
+  padding: 12px 28px 12px 20px;
+  background: #fafafa;
+  color: #18181b;
 }
 
-.lower-third-title {
-  font-size: clamp(24px, 3vw, 42px);
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #111827;
+.lt-card-title {
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
 }
 
-.lower-third-subtitle {
-  font-size: clamp(18px, 2.1vw, 32px);
+.lt-card-subtitle {
+  margin-top: 2px;
+  font-size: 16px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  color: #334155;
-  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #52525b;
+}
+
+.lt-card.lt-show .lt-card-block {
+  animation: ltBlockIn 340ms cubic-bezier(0.2, 0.85, 0.2, 1) both;
+}
+
+.lt-card.lt-show .lt-card-body {
+  animation: ltCardOut 420ms 340ms cubic-bezier(0.2, 0.85, 0.2, 1) both;
+}
+
+.lt-card.lt-hide .lt-card-body {
+  animation: ltCardIn 280ms cubic-bezier(0.6, 0, 0.8, 0.2) both;
+}
+
+.lt-card.lt-hide .lt-card-block {
+  animation: ltBlockOut 260ms 280ms cubic-bezier(0.6, 0, 0.8, 0.2) both;
+}
+
+@keyframes ltBlockIn {
+  from { transform: translateY(100%); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+@keyframes ltBlockOut {
+  from { transform: none; opacity: 1; }
+  to { transform: translateY(100%); opacity: 0; }
+}
+
+@keyframes ltCardOut {
+  from { transform: translateX(-100%); }
+  to { transform: none; }
+}
+
+@keyframes ltCardIn {
+  from { transform: none; }
+  to { transform: translateX(-100%); }
 }
 
 .results-page {

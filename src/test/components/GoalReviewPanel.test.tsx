@@ -42,7 +42,7 @@ const baseState: GameState = {
 };
 
 describe("GoalReviewPanel", () => {
-  it("shows a lower third when pushing a goal to the jumbotron", () => {
+  it("shows the goal without touching the operator's lower third", () => {
     const updateState = vi.fn();
     const eventLog: GameEvent[] = [
       {
@@ -70,19 +70,16 @@ describe("GoalReviewPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /show on jumbotron/i }));
 
-    expect(updateState).toHaveBeenCalledWith(
-      expect.objectContaining({
-        jumbotronGoalHighlight: expect.objectContaining({
-          team: "home",
-          scorer: "John Doe",
-        }),
-        lowerThird: expect.objectContaining({
-          active: true,
-          title: expect.stringMatching(/home team/i),
-          subtitle: expect.stringMatching(/john doe \| assists: a1, a2/i),
-        }),
+    expect(updateState).toHaveBeenCalledWith({
+      jumbotronGoalHighlight: expect.objectContaining({
+        team: "home",
+        scorer: "John Doe",
+        assist1: "A1",
+        assist2: "A2",
       }),
-    );
+    });
+    // The operator's lower third text is left alone.
+    expect(updateState.mock.calls[0][0]).not.toHaveProperty("lowerThird");
   });
 
   it("collapses and expands the list of goals", () => {

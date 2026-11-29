@@ -116,7 +116,7 @@ export default function ControlPanel() {
                   <TeamControls team="away" state={awayTeam} eventLog={eventLog} updateState={updateState} />
                 </div>
 
-                <LowerThirdPanel updateState={updateState} lowerThird={lowerThird} />
+                <LowerThirdPanel updateState={updateState} lowerThird={lowerThird} lowerThirdStyle={gameState.lowerThirdStyle} />
                 <PreshowControlsPanel
                   preshow={preshow}
                   homePlayers={homeTeam.players ?? []}

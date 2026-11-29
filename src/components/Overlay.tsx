@@ -2,6 +2,7 @@ import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from
 import { useStore } from "../store";
 import { formatPenaltyTimeMs } from "../utils/clock";
 import { useClockDisplay, useLivePenaltyMs } from "../hooks/useClockDisplay";
+import LowerThird from "./overlay/LowerThird";
 
 const GOAL_STING_DURATION_MS = 1900;
 const GOAL_SCORE_REVEAL_MS = 280;
@@ -231,14 +232,12 @@ export default function Overlay({ skipConnect = false }: { skipConnect?: boolean
   }, [gameState]);
 
   const jumbotronGoalHighlight = gameState?.jumbotronGoalHighlight;
-  const goalHighlightLowerThird = gameState?.lowerThird;
   useEffect(() => {
     if (!jumbotronGoalHighlight) return;
     const remainingMs = jumbotronGoalHighlight.expiresAt - (Date.now() + serverTimeOffsetMs);
     const hide = () => {
       updateState({
         jumbotronGoalHighlight: null,
-        lowerThird: { ...(goalHighlightLowerThird ?? { active: false, title: "", subtitle: "" }), active: false },
       });
     };
     if (remainingMs <= 0) {
@@ -247,7 +246,7 @@ export default function Overlay({ skipConnect = false }: { skipConnect?: boolean
     }
     const timer = window.setTimeout(hide, remainingMs + 50);
     return () => window.clearTimeout(timer);
-  }, [jumbotronGoalHighlight?.expiresAt, serverTimeOffsetMs, updateState, goalHighlightLowerThird]);
+  }, [jumbotronGoalHighlight?.expiresAt, serverTimeOffsetMs, updateState]);
 
   useEffect(() => {
     if (!gameState) return;
@@ -373,6 +372,13 @@ export default function Overlay({ skipConnect = false }: { skipConnect?: boolean
   if (!gameState) return null;
 
   const { homeTeam, awayTeam, period, lowerThird } = gameState;
+  const goalLowerThird = jumbotronGoalHighlight?.scorer
+    ? {
+        team: jumbotronGoalHighlight.team,
+        scorer: jumbotronGoalHighlight.scorer,
+        assists: [jumbotronGoalHighlight.assist1 ?? "", jumbotronGoalHighlight.assist2 ?? ""].filter(Boolean),
+      }
+    : undefined;
   const scoringTeamData = goalSting.team === "home" ? homeTeam : awayTeam;
 
   const shouldRenderMainHideAnimation =
@@ -432,16 +438,26 @@ export default function Overlay({ skipConnect = false }: { skipConnect?: boolean
 
   return (
     <div
-      className="w-screen h-screen overflow-hidden bg-transparent font-sans text-zinc-900"
+      className="relative w-screen h-screen overflow-hidden bg-transparent font-sans text-zinc-900"
     >
-      {(lowerThird?.title || lowerThird?.subtitle) && (
-        <div className={`lower-third ${lowerThird?.active ? "lower-third-show" : "lower-third-hide"}`}>
-          <div className="lower-third-content">
-            <div className="lower-third-title">{lowerThird.title}</div>
-            {lowerThird.subtitle && <div className="lower-third-subtitle">{lowerThird.subtitle}</div>}
-          </div>
-        </div>
-      )}
+      {/* A goal takes over from the operator's lower third while it's on, then the operator's
+          comes back if it's still switched on. The goal comes second so it's drawn on top
+          while the two pass each other. */}
+      <LowerThird
+        active={Boolean(lowerThird?.active) && !goalLowerThird}
+        title={lowerThird?.title}
+        subtitle={lowerThird?.subtitle}
+        style={gameState.lowerThirdStyle}
+        homeTeam={homeTeam}
+        awayTeam={awayTeam}
+      />
+      <LowerThird
+        active={Boolean(goalLowerThird)}
+        goal={goalLowerThird}
+        style={gameState.lowerThirdStyle}
+        homeTeam={homeTeam}
+        awayTeam={awayTeam}
+      />
       {shouldRenderMain && (
         <div
           className="absolute top-2 left-1/2 -translate-x-1/2 flex flex-col items-stretch gap-1"

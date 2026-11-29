@@ -1,18 +1,26 @@
+import { GameState } from "../../store";
 import { UpdateGameState } from "./types";
 import { Button, Panel, inputClass } from "./ui/primitives";
 import { CommitInput } from "./ui/CommitInput";
 
+type LowerThirdStyle = NonNullable<GameState["lowerThirdStyle"]>;
+
+const STYLES: Array<{ value: LowerThirdStyle; label: string }> = [
+  { value: "ticker", label: "Ticker" },
+  { value: "card", label: "Card" },
+];
+
 interface LowerThirdPanelProps {
   updateState: UpdateGameState;
-  lowerThird?: {
-    active: boolean;
-    title: string;
-    subtitle?: string;
-  };
+  lowerThird?: GameState["lowerThird"];
+  lowerThirdStyle?: LowerThirdStyle;
 }
 
-export default function LowerThirdPanel({ updateState, lowerThird }: LowerThirdPanelProps) {
+export default function LowerThirdPanel({ updateState, lowerThird, lowerThirdStyle = "ticker" }: LowerThirdPanelProps) {
   const currentLowerThird = lowerThird ?? { active: false, title: "", subtitle: "" };
+  const editText = (changes: { title?: string; subtitle?: string }) =>
+    updateState({ lowerThird: { ...currentLowerThird, ...changes } });
+
   return (
     <Panel className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -29,18 +37,18 @@ export default function LowerThirdPanel({ updateState, lowerThird }: LowerThirdP
       <div className="grid grid-cols-1 gap-2">
         <CommitInput
           value={currentLowerThird.title}
-          onCommit={(title) => updateState({ lowerThird: { ...currentLowerThird, title } })}
+          onCommit={(title) => editText({ title })}
           placeholder="Title"
           className={`${inputClass} w-full`}
         />
         <CommitInput
           value={currentLowerThird.subtitle ?? ""}
-          onCommit={(subtitle) => updateState({ lowerThird: { ...currentLowerThird, subtitle } })}
+          onCommit={(subtitle) => editText({ subtitle })}
           placeholder="Subtitle"
           className={`${inputClass} w-full`}
         />
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Button
           type="button"
           onClick={() => updateState({ lowerThird: { active: false, title: "", subtitle: "" } })}
@@ -49,6 +57,20 @@ export default function LowerThirdPanel({ updateState, lowerThird }: LowerThirdP
         >
           Clear
         </Button>
+        <div role="group" aria-label="Lower third style" className="flex gap-1">
+          {STYLES.map(({ value, label }) => (
+            <Button
+              key={value}
+              type="button"
+              onClick={() => updateState({ lowerThirdStyle: value })}
+              variant={lowerThirdStyle === value ? "primary" : "secondary"}
+              aria-pressed={lowerThirdStyle === value}
+              className="px-3 py-2 text-xs font-semibold"
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
       </div>
     </Panel>
   );

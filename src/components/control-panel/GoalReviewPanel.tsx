@@ -139,11 +139,6 @@ export default function GoalReviewPanel({
                   onClick={() =>
                     updateState({
                       jumbotronGoalHighlight: null,
-                      lowerThird: {
-                        active: false,
-                        title: gameState.lowerThird?.title ?? "",
-                        subtitle: gameState.lowerThird?.subtitle,
-                      },
                     })
                   }
                   variant="secondary"
@@ -156,12 +151,6 @@ export default function GoalReviewPanel({
                   type="button"
                   onClick={() => {
                     if (!scorer) return;
-                    const teamName =
-                      event.team === "home" ? gameState.homeTeam.name : gameState.awayTeam.name;
-                    const assistText = [assist1, assist2].filter(Boolean).join(", ");
-                    const subtitle = assistText
-                      ? `${scorer} | Assists: ${assistText}`
-                      : `${scorer}`;
                     updateState({
                       jumbotronGoalHighlight: {
                         team: event.team,
@@ -169,11 +158,6 @@ export default function GoalReviewPanel({
                         assist1,
                         assist2,
                         expiresAt: nowMs + 15_000,
-                      },
-                      lowerThird: {
-                        active: true,
-                        title: `${teamName || "Goal"} GOAL`,
-                        subtitle,
                       },
                     });
                   }}
