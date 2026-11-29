@@ -153,7 +153,20 @@ describe("JumbotronScoreboard", () => {
       expect(screen.getByText("2ND PERIOD")).toBeInTheDocument();
     });
 
-    it("scales the rink scoreboard to fill a full screen", () => {
+    it("applies the board size slider on top of the screen-pixel correction", () => {
+      vi.spyOn(window, "devicePixelRatio", "get").mockReturnValue(2);
+      currentState = rinkState({ jumbotronCornerScale: 1.02 });
+      render(<JumbotronScoreboard />);
+      expect(Number(screen.getByTestId("corner-board").dataset.zoom)).toBeCloseTo(0.51);
+    });
+
+    it("keeps an out-of-range board size within the slider's limits", () => {
+      currentState = rinkState({ jumbotronCornerScale: 9 });
+      render(<JumbotronScoreboard />);
+      expect(Number(screen.getByTestId("corner-board").dataset.zoom)).toBeCloseTo(1.25);
+    });
+
+    it("scales the original design to fill a full screen", () => {
       vi.spyOn(window, "innerWidth", "get").mockReturnValue(1920);
       vi.spyOn(window, "innerHeight", "get").mockReturnValue(1080);
       currentState = rinkState({ jumbotronLayout: "standard" });

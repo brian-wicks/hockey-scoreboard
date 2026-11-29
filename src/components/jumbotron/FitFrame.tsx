@@ -8,7 +8,7 @@ function fitZoom() {
 
 /**
  * An 800×360 board scaled up to fill the window, keeping its shape and centred with black
- * bars on the sides that don't fit. Used for the rink scoreboard design on a full screen.
+ * bars on the sides that don't fit. Used for the original design on a full screen.
  */
 export default function FitFrame({ children }: { children: ReactNode }) {
   const [zoom, setZoom] = useState(fitZoom);

@@ -111,6 +111,7 @@ export default function JumbotronScoreboard() {
 
   const inCorner = gameState?.jumbotronLayout === "rink";
   const matchScreenPixels = gameState?.jumbotronMatchScreenPixels !== false;
+  const cornerScale = gameState?.jumbotronCornerScale;
 
   if (gameState?.jumbotronDesign === "rink") {
     const rinkTeam = (team: typeof homeTeam) => ({
@@ -137,7 +138,7 @@ export default function JumbotronScoreboard() {
       />
     );
     return inCorner ? (
-      <CornerFrame matchScreenPixels={matchScreenPixels}>{rinkBoard}</CornerFrame>
+      <CornerFrame matchScreenPixels={matchScreenPixels} scale={cornerScale}>{rinkBoard}</CornerFrame>
     ) : (
       <FitFrame>{rinkBoard}</FitFrame>
     );
@@ -256,7 +257,7 @@ export default function JumbotronScoreboard() {
   );
 
   return inCorner ? (
-    <CornerFrame matchScreenPixels={matchScreenPixels}>{board}</CornerFrame>
+    <CornerFrame matchScreenPixels={matchScreenPixels} scale={cornerScale}>{board}</CornerFrame>
   ) : (
     <div className="jumbotron-frame">{board}</div>
   );

@@ -188,6 +188,8 @@ interface GameState {
   jumbotronLayout?: "standard" | "rink";
   /** Rink layout only: size the board in screen pixels on high-density displays. Defaults to on. */
   jumbotronMatchScreenPixels?: boolean;
+  /** Corner layout only: extra size for the board on top of page zoom, as a factor. 1 is 800×360. */
+  jumbotronCornerScale?: number;
   /** The redesigned jumbotron, or the rink software's design. Applies full screen and in the corner. Defaults to "standard", the redesigned one. */
   jumbotronDesign?: "rink" | "standard";
   lowerThird?: {

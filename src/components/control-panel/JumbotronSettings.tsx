@@ -1,9 +1,16 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Check, ExternalLink } from "lucide-react";
 import { GameState } from "../../store";
 import { cn } from "../../utils/cn";
 import { UpdateGameState } from "./types";
-import { Panel } from "./ui/primitives";
+import { Button, Panel } from "./ui/primitives";
+import {
+  CORNER_HEIGHT,
+  CORNER_SCALE_MAX,
+  CORNER_SCALE_MIN,
+  CORNER_WIDTH,
+  clampCornerScale,
+} from "../jumbotron/CornerFrame";
 
 interface JumbotronSettingsProps {
   gameState: GameState;
@@ -31,7 +38,7 @@ interface ChoiceCardProps {
   selected: boolean;
   onSelect: () => void;
   title: string;
-  description: string;
+  description?: string;
   visual?: ReactNode;
 }
 
@@ -51,7 +58,7 @@ function ChoiceCard({ selected, onSelect, title, description, visual }: ChoiceCa
       {visual}
       <span className="flex flex-col gap-1 pr-6">
         <span className="font-semibold">{title}</span>
-        <span className="text-sm text-muted">{description}</span>
+        {description && <span className="text-sm text-muted">{description}</span>}
       </span>
       {selected && <Check size={16} className="absolute top-3 right-3" aria-hidden="true" />}
     </button>
@@ -81,6 +88,96 @@ function OptionRow({ checked, onChange, title, description, disabled }: OptionRo
         <span className="text-sm text-muted">{description}</span>
       </span>
     </label>
+  );
+}
+
+// While the slider is dragged, the jumbotron follows at most this often, so every open
+// screen isn't redrawn on each pixel of movement. The final value always goes through.
+const SLIDER_SEND_INTERVAL_MS = 100;
+// Values the server sends back while dragging are older than the slider's own, so they're
+// ignored for this long after the last local change.
+const SLIDER_ECHO_IGNORE_MS = 600;
+const SLIDER_STEP = 0.001;
+// Shift with an arrow key moves ten steps, 1%, at a time.
+const SLIDER_SHIFT_STEP = 0.01;
+const SLIDER_KEY_DIRECTIONS: Record<string, number> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 };
+
+function BoardSizeSlider({ value, onChange }: { value: number; onChange: (scale: number) => void }) {
+  const [draft, setDraft] = useState(value);
+  const lastSentAt = useRef(0);
+  const lastLocalChangeAt = useRef(0);
+  const trailing = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Follow changes made elsewhere, such as another operator's settings page.
+  useEffect(() => {
+    if (Date.now() - lastLocalChangeAt.current < SLIDER_ECHO_IGNORE_MS) return;
+    setDraft(value);
+  }, [value]);
+  useEffect(() => () => {
+    if (trailing.current) clearTimeout(trailing.current);
+  }, []);
+
+  const send = (next: number) => {
+    if (trailing.current) clearTimeout(trailing.current);
+    const wait = SLIDER_SEND_INTERVAL_MS - (Date.now() - lastSentAt.current);
+    if (wait <= 0) {
+      lastSentAt.current = Date.now();
+      onChange(next);
+      return;
+    }
+    trailing.current = setTimeout(() => {
+      lastSentAt.current = Date.now();
+      onChange(next);
+    }, wait);
+  };
+
+  const update = (next: number) => {
+    const scale = clampCornerScale(Math.round(next * 1000) / 1000);
+    lastLocalChangeAt.current = Date.now();
+    setDraft(scale);
+    send(scale);
+  };
+
+  const percent = `${(draft * 100).toFixed(1)}%`;
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <label htmlFor="jumbotron-board-size" className="font-semibold">
+          Board size
+        </label>
+        <span className="text-sm tabular-nums">
+          {percent}
+          <span className="text-muted">
+            {" "}
+            · {Math.round(CORNER_WIDTH * draft)} × {Math.round(CORNER_HEIGHT * draft)}
+          </span>
+        </span>
+      </div>
+      <input
+        id="jumbotron-board-size"
+        type="range"
+        min={CORNER_SCALE_MIN}
+        max={CORNER_SCALE_MAX}
+        step={SLIDER_STEP}
+        value={draft}
+        aria-valuetext={percent}
+        title="Double-click to reset to 100%"
+        onChange={(event) => update(Number(event.target.value))}
+        onKeyDown={(event) => {
+          const direction = SLIDER_KEY_DIRECTIONS[event.key];
+          if (!event.shiftKey || !direction) return;
+          event.preventDefault();
+          update(draft + direction * SLIDER_SHIFT_STEP);
+        }}
+        onDoubleClick={() => update(1)}
+        className="w-full accent-ink"
+      />
+      <div className="flex justify-end">
+        <Button type="button" variant="secondary" onClick={() => update(1)} disabled={draft === 1} className="px-3 py-1.5 text-xs">
+          Reset to 100%
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -138,17 +235,11 @@ export default function JumbotronSettings({ gameState, updateState }: JumbotronS
             selected={design === "standard"}
             onSelect={() => updateState({ jumbotronDesign: "standard" })}
             title="Redesigned jumbotron"
-            description="Team logos, colour gradients and the large clock."
           />
           <ChoiceCard
             selected={design === "rink"}
             onSelect={() => updateState({ jumbotronDesign: "rink" })}
-            title="Rink scoreboard"
-            description={
-              inCorner
-                ? "Matches the rink's own scoreboard software, position for position."
-                : "Matches the rink's own scoreboard software, scaled up to fill the screen."
-            }
+            title="Original design"
           />
         </div>
       </Section>
@@ -162,7 +253,7 @@ export default function JumbotronSettings({ gameState, updateState }: JumbotronS
             title="Team colour gradients"
             description={
               usesRinkDesign
-                ? "The rink scoreboard design always has a plain black background."
+                ? "The original design always has a plain black background."
                 : "Glows in each team's colour behind the board."
             }
           />
@@ -178,6 +269,15 @@ export default function JumbotronSettings({ gameState, updateState }: JumbotronS
       </Section>
 
       {inCorner && (
+        <Section title="Size">
+          <BoardSizeSlider
+            value={clampCornerScale(gameState.jumbotronCornerScale)}
+            onChange={(scale) => updateState({ jumbotronCornerScale: scale })}
+          />
+        </Section>
+      )}
+
+      {inCorner && (
         <Section title="Setting up at the rink">
           <ol className="flex flex-col gap-2 text-sm list-decimal pl-5">
             <li>Open the jumbotron on the laptop connected to the LED controller.</li>
@@ -186,8 +286,8 @@ export default function JumbotronSettings({ gameState, updateState }: JumbotronS
               desktop app.
             </li>
             <li>
-              If the board doesn't line up with the capture area, resize it with Cmd/Ctrl + and −. Cmd/Ctrl 0 puts
-              it back to 800×360.
+              If the board doesn't line up with the capture area, resize it with Cmd/Ctrl + and −, then fine-tune
+              it with Board size. Cmd/Ctrl 0 and Reset to 100% put it back to 800×360.
             </li>
           </ol>
         </Section>
