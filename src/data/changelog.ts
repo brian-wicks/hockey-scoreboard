@@ -16,9 +16,9 @@ export const changelogEntries: ChangelogEntry[] = [
     sections: {
       added: [
         'Add a rink LED corner layout to the jumbotron, for rinks whose LED controller captures the top-left 800×360 of the laptop screen.',
-        'Add the original rink scoreboard design to the jumbotron, full screen or in the corner.',
+        'Add the original rink scoreboard design to the jumbotron.',
         'Add a board size slider for the corner layout.',
-        'Add zoom shortcuts to the desktop app. Each window keeps its own zoom.',
+        'Add a red flash to the control panel in the last ten seconds of a period or penalty.',
       ],
       changed: [
         'Move the jumbotron settings to their own tab in Settings.',
