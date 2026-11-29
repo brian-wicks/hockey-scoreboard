@@ -24,7 +24,8 @@ describe("ClockControl Component", () => {
         stopClock={mockStop} 
         setClock={mockSet}
         updateState={mockUpdate} 
-        serverTimeOffsetMs={0} 
+        serverTimeOffsetMs={0}
+        overlayVisible={true}
       />
     );
 
@@ -46,7 +47,8 @@ describe("ClockControl Component", () => {
         stopClock={mockStop} 
         setClock={mockSet}
         updateState={mockUpdate} 
-        serverTimeOffsetMs={0} 
+        serverTimeOffsetMs={0}
+        overlayVisible={true}
       />
     );
 
@@ -65,7 +67,8 @@ describe("ClockControl Component", () => {
           stopClock={mockStop} 
           setClock={mockSet}
           updateState={mockUpdate} 
-          serverTimeOffsetMs={0} 
+          serverTimeOffsetMs={0}
+        overlayVisible={true}
         />
       );
   
@@ -84,7 +87,8 @@ describe("ClockControl Component", () => {
         stopClock={mockStop} 
         setClock={mockSet}
         updateState={mockUpdate} 
-        serverTimeOffsetMs={0} 
+        serverTimeOffsetMs={0}
+        overlayVisible={true}
       />
     );
 
@@ -109,7 +113,8 @@ describe("ClockControl Component", () => {
         stopClock={mockStop} 
         setClock={mockSet}
         updateState={mockUpdate} 
-        serverTimeOffsetMs={0} 
+        serverTimeOffsetMs={0}
+        overlayVisible={true}
       />
     );
 
@@ -133,6 +138,7 @@ describe("ClockControl Component", () => {
         setClock={mockSet}
         updateState={mockUpdate}
         serverTimeOffsetMs={0}
+        overlayVisible={true}
       />
     );
 
@@ -155,6 +161,7 @@ describe("ClockControl Component", () => {
         setClock={mockSet}
         updateState={mockUpdate}
         serverTimeOffsetMs={0}
+        overlayVisible={true}
       />
     );
 
@@ -204,5 +211,37 @@ describe("ClockControl Component", () => {
         vi.useRealTimers();
       }
     });
+  });
+
+  it("shows and hides the overlay from the eye button", () => {
+    const { rerender } = render(
+      <ClockControl
+        clock={baseClock}
+        period="1st"
+        startClock={mockStart}
+        stopClock={mockStop}
+        setClock={mockSet}
+        updateState={mockUpdate}
+        serverTimeOffsetMs={0}
+        overlayVisible={true}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Hide overlay" }));
+    expect(mockUpdate).toHaveBeenCalledWith({ overlayVisible: false });
+
+    rerender(
+      <ClockControl
+        clock={baseClock}
+        period="1st"
+        startClock={mockStart}
+        stopClock={mockStop}
+        setClock={mockSet}
+        updateState={mockUpdate}
+        serverTimeOffsetMs={0}
+        overlayVisible={false}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Show overlay" }));
+    expect(mockUpdate).toHaveBeenCalledWith({ overlayVisible: true });
   });
 });

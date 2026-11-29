@@ -16,8 +16,6 @@ import {
   RotateCcw,
   Info,
   Target,
-  Eye,
-  EyeOff,
 } from "lucide-react";
 import * as LucideIcons from "lucide-react";
 import { useStore, ShortcutAction, StreamDeckButton } from "../store";
@@ -26,6 +24,7 @@ import Overlay from "./Overlay";
 import GoalReviewPanel from "./control-panel/GoalReviewPanel";
 import PenaltyItem from "./control-panel/PenaltyItem";
 import { ColorPicker } from "./control-panel/ui/ColorPicker";
+import OverlayVisibilityToggle from "./control-panel/ui/OverlayVisibilityToggle";
 import { Button, inputClass } from "./control-panel/ui/primitives";
 import { getReadableTextColor } from "../utils/color";
 
@@ -382,15 +381,7 @@ export default function StreamDeckPanel() {
       <div className="flex flex-col min-w-0 md:col-span-2 xl:col-start-2 xl:row-start-1">
       <div className="flex items-center justify-between mb-2 px-1">
         <span className="text-xs font-semibold text-muted ">Live preview</span>
-        <button
-          type="button"
-          onClick={() => updateState({ overlayVisible: !gameState.overlayVisible })}
-          className="p-2 rounded-sm bg-canvas border border-line hover:bg-surface text-ink hover:text-ink transition-colors"
-          title={gameState.overlayVisible ? "Hide overlay" : "Show overlay"}
-          aria-label={gameState.overlayVisible ? "Hide overlay" : "Show overlay"}
-        >
-          {gameState.overlayVisible ? <Eye size={16} /> : <EyeOff size={16} />}
-        </button>
+        <OverlayVisibilityToggle overlayVisible={gameState.overlayVisible} updateState={updateState} />
       </div>
       <ScoreboardPreview />
 

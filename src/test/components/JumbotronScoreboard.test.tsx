@@ -86,4 +86,81 @@ describe("JumbotronScoreboard", () => {
     expect(screen.getByText("0:25")).toBeInTheDocument();
     expect(screen.getByText("0:40")).toBeInTheDocument();
   });
+
+  describe("rink LED layout", () => {
+    const rinkState = (extra: Record<string, unknown> = {}) =>
+      ({
+        ...baseState,
+        homeTeam: { ...baseState.homeTeam, name: "Newcastle Wildcats B", score: 4, shots: 21 },
+        awayTeam: { ...baseState.awayTeam, name: "Hull Ice Hogs B" },
+        jumbotronLayout: "rink",
+        jumbotronCornerDesign: "rink",
+        ...extra,
+      }) as typeof baseState;
+
+    it("draws the 800x360 board with full team names", () => {
+      currentState = rinkState();
+      render(<JumbotronScoreboard />);
+      expect(screen.getByTestId("rink-board")).toBeInTheDocument();
+      expect(screen.getByTestId("rink-home-name")).toHaveTextContent("Newcastle Wildcats B");
+      expect(screen.getByTestId("rink-away-name")).toHaveTextContent("Hull Ice Hogs B");
+      expect(screen.getByTestId("rink-home-score")).toHaveTextContent("4");
+      expect(screen.getByTestId("rink-home-shots")).toHaveTextContent("21");
+      expect(screen.getByTestId("rink-period")).toHaveTextContent(/^2$/);
+      expect(screen.getByTestId("rink-clock")).toHaveTextContent("1:00");
+      expect(screen.getByText("Shots on GOAL")).toBeInTheDocument();
+    });
+
+    it("lists penalties soonest-expiring first", () => {
+      currentState = rinkState();
+      render(<JumbotronScoreboard />);
+      const rows = screen.getAllByTestId("rink-penalty");
+      expect(rows).toHaveLength(3);
+      expect(rows[0]).toHaveTextContent("7");
+      expect(rows[0]).toHaveTextContent("0:30");
+      expect(rows[1]).toHaveTextContent("12");
+    });
+
+    it("shrinks the board to screen pixels on a high-density display", () => {
+      vi.spyOn(window, "devicePixelRatio", "get").mockReturnValue(2);
+      currentState = rinkState();
+      render(<JumbotronScoreboard />);
+      expect(screen.getByTestId("corner-board")).toHaveAttribute("data-zoom", "0.5");
+    });
+
+    it("keeps CSS pixels when matching screen pixels is off", () => {
+      vi.spyOn(window, "devicePixelRatio", "get").mockReturnValue(2);
+      currentState = rinkState({ jumbotronMatchScreenPixels: false });
+      render(<JumbotronScoreboard />);
+      expect(screen.getByTestId("corner-board")).toHaveAttribute("data-zoom", "1");
+    });
+
+    it("leaves page zoom alone so Cmd/Ctrl + and - still resize the board", () => {
+      // 125% zoom on a 2x display: the browser reports 2.5 pixels per CSS pixel.
+      vi.spyOn(window, "devicePixelRatio", "get").mockReturnValue(2.5);
+      vi.spyOn(window, "outerWidth", "get").mockReturnValue(1280);
+      vi.spyOn(window, "innerWidth", "get").mockReturnValue(1024);
+      currentState = rinkState();
+      render(<JumbotronScoreboard />);
+      expect(screen.getByTestId("corner-board")).toHaveAttribute("data-zoom", "0.5");
+    });
+
+    it("draws the redesigned jumbotron in the corner by default", () => {
+      currentState = rinkState({ jumbotronCornerDesign: undefined });
+      render(<JumbotronScoreboard />);
+      expect(screen.getByTestId("corner-board")).toContainElement(screen.getByTestId("jumbotron-standard"));
+      expect(screen.queryByTestId("rink-board")).not.toBeInTheDocument();
+      expect(screen.getByText("2ND PERIOD")).toBeInTheDocument();
+    });
+
+    it("shows a goal inside the board", () => {
+      currentState = rinkState({
+        jumbotronGoalHighlight: { team: "home", scorer: "#9 Smith", assist1: "#4 Jones", expiresAt: Date.now() + 60_000 },
+      });
+      render(<JumbotronScoreboard />);
+      expect(screen.getByTestId("rink-goal-team")).toHaveTextContent("Newcastle Wildcats B Goal");
+      expect(screen.getByTestId("rink-goal-scorer")).toHaveTextContent("#9 Smith");
+      expect(screen.getByTestId("rink-goal-assists")).toHaveTextContent("Assists: #4 Jones");
+    });
+  });
 });

@@ -7,7 +7,7 @@ import ClockControl from "./control-panel/ClockControl";
 import ControlPanelHeader from "./control-panel/ControlPanelHeader";
 import EventLogPanel from "./control-panel/EventLogPanel";
 import GameActionsPanel from "./control-panel/GameActionsPanel";
-import OverlayControlsPanel from "./control-panel/OverlayControlsPanel";
+import LowerThirdPanel from "./control-panel/LowerThirdPanel";
 import PresetsPanel from "./control-panel/PresetsPanel";
 import PreshowControlsPanel from "./control-panel/PreshowControlsPanel";
 import SettingsPanel from "./control-panel/SettingsPanel";
@@ -65,7 +65,6 @@ export default function ControlPanel() {
     clock,
     period,
     overlayVisible,
-    jumbotronGradientsEnabled,
     eventLog,
     lowerThird,
     preshow,
@@ -100,6 +99,7 @@ export default function ControlPanel() {
                       setClock={setClock}
                       updateState={updateState}
                       serverTimeOffsetMs={serverTimeOffsetMs}
+                      overlayVisible={overlayVisible}
                     />
                     <GameActionsPanel period={period} updateState={updateState} setClock={setClock} />
                   </div>
@@ -107,12 +107,7 @@ export default function ControlPanel() {
                   <TeamControls team="away" state={awayTeam} eventLog={eventLog} updateState={updateState} />
                 </div>
 
-                <OverlayControlsPanel
-                  overlayVisible={overlayVisible}
-                  jumbotronGradientsEnabled={jumbotronGradientsEnabled}
-                  updateState={updateState}
-                  lowerThird={lowerThird}
-                />
+                <LowerThirdPanel updateState={updateState} lowerThird={lowerThird} />
                 <PreshowControlsPanel
                   preshow={preshow}
                   homePlayers={homeTeam.players ?? []}

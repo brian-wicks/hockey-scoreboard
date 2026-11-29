@@ -6,6 +6,7 @@ import { parseTimeInputMs } from "../../utils/clock";
 import { getNextPeriod, transitionToPeriod } from "../../utils/period";
 import { UpdateGameState } from "./types";
 import { Button, Panel } from "./ui/primitives";
+import OverlayVisibilityToggle from "./ui/OverlayVisibilityToggle";
 
 // How long the next-period button ignores clicks after the clock runs out. It appears
 // where Stop was, and a Stop click that lands late shouldn't skip to the next period.
@@ -19,6 +20,7 @@ interface ClockControlProps {
   setClock: (timeMs: number) => void;
   updateState: UpdateGameState;
   serverTimeOffsetMs: number;
+  overlayVisible: boolean;
 }
 
 export default function ClockControl({
@@ -29,6 +31,7 @@ export default function ClockControl({
   setClock,
   updateState,
   serverTimeOffsetMs,
+  overlayVisible,
 }: ClockControlProps) {
   const displayTime = useClockDisplay(clock, serverTimeOffsetMs);
   const [editMode, setEditMode] = useState(false);
@@ -65,6 +68,11 @@ export default function ClockControl({
 
   return (
     <Panel className="flex flex-col items-center justify-center gap-5">
+      <OverlayVisibilityToggle
+        overlayVisible={overlayVisible}
+        updateState={updateState}
+        className="absolute top-3 right-3"
+      />
       <div className="text-sm font-semibold">{period} period</div>
 
       {editMode ? (

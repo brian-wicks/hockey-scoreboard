@@ -184,6 +184,12 @@ interface GameState {
   overlayLayout: "main";
   overlayCorner?: "top-left" | "top-right" | "bottom-left" | "bottom-right";
   jumbotronGradientsEnabled: boolean;
+  /** "rink" draws the 800×360 board the rink's LED controller captures from the top-left of the screen. */
+  jumbotronLayout?: "standard" | "rink";
+  /** Rink layout only: size the board in screen pixels on high-density displays. Defaults to on. */
+  jumbotronMatchScreenPixels?: boolean;
+  /** Corner layout only: the redesigned jumbotron shrunk into the corner, or the rink software's design. Defaults to "standard", the redesigned one. */
+  jumbotronCornerDesign?: "rink" | "standard";
   lowerThird?: {
     active: boolean;
     title: string;

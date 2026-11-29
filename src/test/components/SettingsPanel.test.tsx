@@ -269,4 +269,13 @@ describe("SettingsPanel", () => {
     expect(screen.getByText("Home team settings")).toBeInTheDocument();
     expect(screen.queryByText("Gamesheet layout")).not.toBeInTheDocument();
   });
+
+  it("has a Jumbotron sub-tab with the jumbotron settings", async () => {
+    render(<SettingsPanel gameState={baseGameState as any} updateState={mockUpdateState} />);
+    await act(flushMicrotasks);
+
+    fireEvent.click(screen.getByRole("button", { name: "Jumbotron" }));
+    expect(screen.getByText("Where the board goes")).toBeInTheDocument();
+    expect(screen.queryByText("Home team settings")).not.toBeInTheDocument();
+  });
 });

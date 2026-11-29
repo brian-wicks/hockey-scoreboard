@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Keyboard, Users, FileText } from "lucide-react";
+import { Keyboard, Users, FileText, MonitorPlay } from "lucide-react";
 import { GameState, TeamState, useStore } from "../../store";
 import { getBaseUrl } from "../../lib/localMode";
 import { UpdateGameState } from "./types";
 import ShortcutEditor from "./ShortcutEditor";
 import PdfLayoutSettings from "./PdfLayoutSettings";
+import JumbotronSettings from "./JumbotronSettings";
 import TeamEditorFields from "../team/TeamEditorFields";
 
 interface SettingsPanelProps {
@@ -42,7 +43,7 @@ const SHORTCUT_GROUPS = [
 
 export default function SettingsPanel({ gameState, updateState }: SettingsPanelProps) {
   const { keyboardShortcuts, updateShortcut, resetShortcuts } = useStore();
-  const [settingsTab, setSettingsTab] = useState<"teams" | "shortcuts" | "pdf">("teams");
+  const [settingsTab, setSettingsTab] = useState<"teams" | "jumbotron" | "shortcuts" | "pdf">("teams");
 
   const baseUrl = (() => {
     const envBase = getBaseUrl();
@@ -72,6 +73,17 @@ export default function SettingsPanel({ gameState, updateState }: SettingsPanelP
           }`}
         >
           <Users size={15} /> Teams and rosters
+        </button>
+        <button
+          type="button"
+          onClick={() => setSettingsTab("jumbotron")}
+          className={`flex items-center gap-2 rounded-sm px-3 py-2 text-sm font-semibold transition-colors ${
+            settingsTab === "jumbotron"
+              ? "bg-ink border border-ink text-canvas"
+              : "border border-transparent text-muted hover:text-ink"
+          }`}
+        >
+          <MonitorPlay size={15} /> Jumbotron
         </button>
         <button
           type="button"
@@ -127,6 +139,8 @@ export default function SettingsPanel({ gameState, updateState }: SettingsPanelP
         />
       </div>
       )}
+
+      {settingsTab === "jumbotron" && <JumbotronSettings gameState={gameState} updateState={updateState} />}
 
       {settingsTab === "shortcuts" && (
       <div className="bg-canvas border border-line rounded-sm p-6">

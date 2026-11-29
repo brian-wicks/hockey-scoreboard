@@ -27,7 +27,7 @@ vi.mock("../../components/control-panel/ClockControl", () => ({ default: () => <
 vi.mock("../../components/control-panel/TeamControls", () => ({ default: () => <div>Team</div> }));
 vi.mock("../../components/control-panel/GameActionsPanel", () => ({ default: () => <div>Actions</div> }));
 vi.mock("../../components/control-panel/EventLogPanel", () => ({ default: () => <div>Log</div> }));
-vi.mock("../../components/control-panel/OverlayControlsPanel", () => ({ default: () => <div>Overlay Controls</div> }));
+vi.mock("../../components/control-panel/LowerThirdPanel", () => ({ default: () => <div>Lower Third</div> }));
 vi.mock("../../components/control-panel/PreshowControlsPanel", () => ({ default: () => <div>Pre-show Controls</div> }));
 vi.mock("../../components/control-panel/SettingsPanel", () => ({ default: () => <div>Settings</div> }));
 vi.mock("../../components/control-panel/PresetsPanel", () => ({ default: () => <div>Presets</div> }));

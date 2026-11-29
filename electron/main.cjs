@@ -5,7 +5,7 @@
 // process, points it at a writable data directory, and loads it in a window —
 // the renderer is the same web app served in the cloud, just talking to
 // localhost. Authentication is off in this build (see src/lib/localMode.ts).
-const { app, BrowserWindow, dialog, shell } = require("electron");
+const { app, BrowserWindow, Menu, dialog, shell } = require("electron");
 const path = require("path");
 const fs = require("fs");
 
@@ -21,6 +21,93 @@ fs.mkdirSync(dataDir, { recursive: true });
 process.env.SCOREBOARD_DATA_DIR = dataDir;
 
 let mainWindow = null;
+
+// Zoom works like Chrome's: Cmd/Ctrl + and − step through the same levels, Cmd/Ctrl 0
+// resets, and each window remembers its own level between launches. The rink corner
+// jumbotron relies on this to fine-tune its size against the LED controller's capture
+// area (see src/hooks/useDisplayScale.ts).
+const ZOOM_STEPS = [0.25, 1 / 3, 0.5, 2 / 3, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
+const zoomFile = path.join(app.getPath("userData"), "window-zoom.json");
+
+function readSavedZooms() {
+  try {
+    return JSON.parse(fs.readFileSync(zoomFile, "utf8")) || {};
+  } catch {
+    return {};
+  }
+}
+
+// Saved per window: "main" for the control panel, the route ("/jumbotron", "/overlay")
+// for each pop-out. Not by full URL, because the port changes every launch, and not by
+// the current path, because the control panel changes route as the operator works.
+const zoomKeys = new WeakMap();
+
+function saveZoom(webContents) {
+  const key = zoomKeys.get(webContents);
+  if (!key) return;
+  const saved = readSavedZooms();
+  saved[key] = webContents.getZoomFactor();
+  try {
+    fs.writeFileSync(zoomFile, JSON.stringify(saved, null, 2));
+  } catch {
+    // Not worth interrupting a game over; the zoom just won't survive a restart.
+  }
+}
+
+function rememberZoom(webContents, key) {
+  zoomKeys.set(webContents, key);
+  webContents.on("did-finish-load", () => {
+    const factor = readSavedZooms()[key];
+    if (typeof factor === "number" && factor > 0) webContents.setZoomFactor(factor);
+  });
+}
+
+function stepZoom(direction) {
+  const win = BrowserWindow.getFocusedWindow();
+  if (!win) return;
+  const { webContents } = win;
+  const current = webContents.getZoomFactor();
+  let next = 1;
+  if (direction > 0) next = ZOOM_STEPS.find((step) => step > current + 0.001) ?? ZOOM_STEPS[ZOOM_STEPS.length - 1];
+  if (direction < 0) next = [...ZOOM_STEPS].reverse().find((step) => step < current - 0.001) ?? ZOOM_STEPS[0];
+  webContents.setZoomFactor(next);
+  saveZoom(webContents);
+}
+
+function buildMenu() {
+  const isMac = process.platform === "darwin";
+  // Electron's built-in Zoom In only answers Cmd/Ctrl+Shift+=, so = and the numpad's +
+  // get their own hidden items.
+  const zoomIn = (accelerator, visible) => ({
+    label: "Zoom In",
+    accelerator,
+    visible,
+    acceleratorWorksWhenHidden: true,
+    click: () => stepZoom(1),
+  });
+  const template = [
+    ...(isMac ? [{ role: "appMenu" }] : [{ role: "fileMenu" }]),
+    { role: "editMenu" },
+    {
+      label: "View",
+      submenu: [
+        { role: "reload" },
+        { role: "toggleDevTools" },
+        { type: "separator" },
+        { label: "Actual Size", accelerator: "CommandOrControl+0", click: () => stepZoom(0) },
+        zoomIn("CommandOrControl+=", true),
+        zoomIn("CommandOrControl+Plus", false),
+        zoomIn("CommandOrControl+numadd", false),
+        { label: "Zoom Out", accelerator: "CommandOrControl+-", click: () => stepZoom(-1) },
+        { label: "Zoom Out", accelerator: "CommandOrControl+numsub", visible: false, acceleratorWorksWhenHidden: true, click: () => stepZoom(-1) },
+        { type: "separator" },
+        { role: "togglefullscreen" },
+      ],
+    },
+    { role: "windowMenu" },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
 
 // Overlay/Jumbotron/Results/Share links (see ControlPanelHeader.tsx and
 // ShareModal.tsx) are all target="_blank" links to the app's own server.
@@ -38,15 +125,30 @@ function openSecondaryWindow(url) {
     return;
   }
 
+  let route = "/";
+  try {
+    route = new URL(url).pathname;
+  } catch {
+    // Keep the fallback.
+  }
+
   const win = new BrowserWindow({
     width: 1280,
     height: 720,
     backgroundColor: "#18181b",
+    // Shortcuts still work with the bar hidden; Alt shows it on Windows. Keeps the bar
+    // off a jumbotron window that isn't full screen yet.
+    autoHideMenuBar: true,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
+      // Chromium shares a zoom level between every window on the same origin, so
+      // zooming the jumbotron would zoom the control panel too. A session of its own
+      // gives each window its own zoom.
+      partition: `window:${route}`,
     },
   });
+  rememberZoom(win.webContents, route);
   win.loadURL(url);
   win.on("closed", () => secondaryWindows.delete(url));
   win.on("page-title-updated", (event) => event.preventDefault()); // keep "Hockey Scoreboard", not the route's own <title>
@@ -108,6 +210,7 @@ function createWindow(port) {
     },
   });
 
+  rememberZoom(mainWindow.webContents, "main");
   mainWindow.loadURL(`http://localhost:${port}`);
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -138,6 +241,7 @@ function createWindow(port) {
 app.whenReady().then(async () => {
   try {
     const port = await startServer();
+    buildMenu();
     createWindow(port);
 
     app.on("activate", () => {
