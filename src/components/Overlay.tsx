@@ -630,7 +630,19 @@ export default function Overlay({
 }
 
 function PenaltyTimer({ penalty, className = "", style }: { penalty: any; className?: string; style?: CSSProperties }) {
-  const timeDisplay = formatPenaltyTimeMs(useLivePenaltyMs(penalty.timeRemaining ?? 0));
+  // A penalty's time only makes sense next to the clock it arrived with. The animated list
+  // this penalty came from catches up a render after each server update, so for that one
+  // render it would pair the new clock with the old penalty time and the timer would jump
+  // back. Read the time from the latest game state instead, which always arrives with its
+  // clock. Once the penalty has gone and is sliding out, it keeps the last time it showed.
+  const { gameState } = useStore();
+  const current = [...(gameState?.homeTeam.penalties ?? []), ...(gameState?.awayTeam.penalties ?? [])].find(
+    (candidate) => candidate.id === penalty.id,
+  );
+  const liveDisplay = formatPenaltyTimeMs(useLivePenaltyMs(current?.timeRemaining ?? penalty.timeRemaining ?? 0));
+  const lastShownRef = useRef(liveDisplay);
+  if (current) lastShownRef.current = liveDisplay;
+  const timeDisplay = current ? liveDisplay : lastShownRef.current;
   let playerNumber = String(penalty.playerNumber ?? "").trim();
   playerNumber = playerNumber === "00" ? "" : playerNumber;
   const display = playerNumber ? `${playerNumber} - ${timeDisplay}` : timeDisplay;

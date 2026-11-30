@@ -261,4 +261,58 @@ describe("Overlay Component", () => {
     expect(container.firstChild).toHaveClass("w-full", "h-full");
     expect(container.firstChild).not.toHaveClass("w-screen");
   });
+
+  it("never shows a penalty jumping back when a server update arrives", () => {
+    vi.spyOn(Date, "now").mockReturnValue(5_000);
+    const penalty = { id: "p1", playerNumber: "12", duration: 120000 };
+    const mockState = (clock: object, timeRemaining: number) =>
+      vi.mocked(useStore).mockReturnValue({
+        gameState: { ...baseGameState, clock, homeTeam: { ...baseGameState.homeTeam, penalties: [{ ...penalty, timeRemaining }] } },
+        ensureInitialized: vi.fn(),
+        updateState: vi.fn(),
+        serverTimeOffsetMs: 0,
+      } as any);
+
+    // Five seconds after the last update: 1:40 left then, so 1:35 now.
+    mockState({ timeRemaining: 600000, isRunning: true, lastUpdate: 0 }, 100000);
+    const { rerender } = render(<Overlay />);
+    const timer = screen.getByText("12 - 1:35");
+
+    // Record every text the timer shows from here on, including ones replaced before the
+    // test gets to look: each change keeps the text it replaced.
+    const observer = new MutationObserver(() => {});
+    observer.observe(timer, { characterData: true, characterDataOldValue: true, subtree: true });
+
+    // The server's next update: the clock and the penalty have both moved on five seconds.
+    mockState({ timeRemaining: 595000, isRunning: true, lastUpdate: 5_000 }, 95000);
+    rerender(<Overlay />);
+    const shown = observer.takeRecords().map((record) => record.oldValue);
+    observer.disconnect();
+
+    expect(shown.join(" | ")).not.toContain("1:40");
+    expect(timer).toHaveTextContent("12 - 1:35");
+  });
+
+  it("keeps a removed penalty's last time while it slides out", () => {
+    vi.spyOn(Date, "now").mockReturnValue(5_000);
+    const penalty = { id: "p1", playerNumber: "12", duration: 120000, timeRemaining: 1000 };
+    const mockState = (clock: object, penalties: object[]) =>
+      vi.mocked(useStore).mockReturnValue({
+        gameState: { ...baseGameState, clock, homeTeam: { ...baseGameState.homeTeam, penalties } },
+        ensureInitialized: vi.fn(),
+        updateState: vi.fn(),
+        serverTimeOffsetMs: 0,
+      } as any);
+
+    // A second left when the last update came, five seconds ago: it has run out.
+    mockState({ timeRemaining: 600000, isRunning: true, lastUpdate: 0 }, [penalty]);
+    const { rerender } = render(<Overlay />);
+    expect(screen.getByText("12 - 0:00")).toBeInTheDocument();
+
+    // The server removes it along with the next clock update.
+    mockState({ timeRemaining: 595000, isRunning: true, lastUpdate: 5_000 }, []);
+    rerender(<Overlay />);
+    expect(screen.getByText("12 - 0:00")).toBeInTheDocument();
+    expect(screen.queryByText("12 - 0:01")).not.toBeInTheDocument();
+  });
 });
