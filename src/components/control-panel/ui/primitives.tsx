@@ -12,14 +12,6 @@ export function Panel({ className, children, ...rest }: HTMLAttributes<HTMLDivEl
   );
 }
 
-export function PanelHeader({ className, children, ...rest }: HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div className={cn("flex flex-wrap items-center justify-between gap-2 mb-4", className)} {...rest}>
-      {children}
-    </div>
-  );
-}
-
 export function SectionLabel({ className, children, ...rest }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div className={cn("text-xs text-muted", className)} {...rest}>
@@ -70,9 +62,6 @@ export function Button({ className, variant = "secondary", type = "button", ...r
 /** Shared class strings for plain (non-<Button>) inputs/selects, kept as constants so every panel stays consistent. */
 export const inputClass =
   "bg-canvas text-ink rounded-sm px-3 py-2 text-sm border border-line focus:border-ink placeholder:text-muted";
-
-export const inputClassSm =
-  "bg-canvas text-ink rounded-sm px-2 py-1 text-xs border border-line focus:border-ink placeholder:text-muted";
 
 /** A flat inner surface for content nested inside a Panel: list rows, inline forms, etc. */
 export const insetClass = "bg-canvas border border-line rounded-sm";

@@ -18,7 +18,7 @@ export const LOCAL_USER_ID = "local-operator";
 /** Sent as the bearer token / socket auth token when local mode is on. */
 export const LOCAL_AUTH_TOKEN = "local-mode";
 
-export const LOCAL_USER_DISPLAY_NAME = "Local operator";
+const LOCAL_USER_DISPLAY_NAME = "Local operator";
 
 /** Reads the flag from a plain env bag — shared by the client and the server. */
 export function isLocalModeEnv(env: Record<string, string | undefined>): boolean {

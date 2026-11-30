@@ -26,7 +26,6 @@ export default defineConfig(({mode, command}) => {
   return {
     plugins: [react(), tailwindcss()],
     define: {
-      'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY),
       __APP_VERSION__: JSON.stringify(appVersion),
     },
     resolve: {
@@ -43,7 +42,6 @@ export default defineConfig(({mode, command}) => {
             }
             if (
               id.includes('lucide-react') ||
-              id.includes('motion') ||
               id.includes('clsx') ||
               id.includes('tailwind-merge')
             ) {
@@ -75,16 +73,10 @@ export default defineConfig(({mode, command}) => {
           'src/test/setup.ts',
           'dist/',
           'ecosystem.config.cjs',
-          'ecosystem.config.js',
           'src/main.tsx',
           '**/*.d.ts',
         ],
       },
-    },
-    server: {
-      // HMR is disabled in AI Studio via DISABLE_HMR env var.
-      // Do not modifyâfile watching is disabled to prevent flickering during agent edits.
-      hmr: process.env.DISABLE_HMR !== 'true',
     },
   };
 });

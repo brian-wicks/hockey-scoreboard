@@ -1,14 +1,14 @@
 # Hockey Scoreboard design system
 
-Last updated: 2026-11-04
+Last updated: 2026-11-30
 
-This is the target design for the Hockey Scoreboard redesign. The current code still uses dark glass panels and indigo accents, and it should move to this system. Where this file and the code disagree during the redesign, this file is the intended result.
+This describes the app as it's built. The operator screens follow the system in most of this file. The overlay, jumbotron, results and pre-show screens are what viewers see, and they have their own style, described in [Broadcast screens](#broadcast-screens). When you change either, update this file to match.
 
 ## Overview
 
 The visual language is built on stark contrast: a black sidebar and black panels sit against clean white content areas. The system puts clarity and task completion ahead of decoration, with restrained colour, consistent corners and a single main type family with clear weight distinctions.
 
-An operator uses the app during a live game, often on a laptop next to OBS or vMix, and has to find and press the right control without hunting for it. Viewers see the result on the overlay, jumbotron and results screens, which keep their current design and aren't part of this redesign.
+An operator uses the app during a live game, often on a laptop next to OBS or vMix, and has to find and press the right control without hunting for it. Viewers see the result on the overlay, jumbotron, results and pre-show screens.
 
 | Screen | Route | Treatment |
 |---|---|---|
@@ -17,7 +17,7 @@ An operator uses the app during a live game, often on a laptop next to OBS or vM
 | Control panel | `/game`, `/operate/:operatorId` | Black icon sidebar, white content |
 | Team library | `/teams` | Top navigation bar, white content |
 | New game wizard | Modal from the dashboard | White modal with selection cards |
-| Overlay, jumbotron, results, pre-show | `/overlay`, `/jumbotron`, `/results`, `/preshow` and their share routes | No change; see [Screens outside this redesign](#screens-outside-this-redesign) |
+| Overlay, jumbotron, results, pre-show | `/overlay`, `/jumbotron`, `/results`, `/preshow` and their share routes | Broadcast style; see [Broadcast screens](#broadcast-screens) |
 
 ## Colours
 
@@ -60,7 +60,7 @@ Running, stopped and read-only states use labels and shape first, so they still 
 
 ## Typography
 
-The system uses Outfit, a geometric sans-serif with weights 400 and 600. The desktop app has to work with no network, so bundle Outfit with the app instead of loading it from Google Fonts.
+The operator screens use Outfit, a geometric sans-serif with weights 400 and 600, as `--font-ui`. It's bundled with the app through `@fontsource/outfit` rather than loaded from Google Fonts, so the desktop app works with no network.
 
 | Token | Size | Weight | Leading | Tracking | Use |
 |---|---:|---:|---:|---:|---|
@@ -99,9 +99,9 @@ Icons come from `lucide-react`, as simple black or white line drawings. The sign
 
 The wordmark is the app's icon in black or white beside "Hockey Scoreboard" in weight 600.
 
-The system avoids depth effects: no drop shadows on cards or buttons, no gradient overlays and no glassmorphism. Hierarchy comes from colour inversion and borders. Dropping `backdrop-blur` also helps the laptops that run this alongside streaming software.
+The system avoids depth effects: no drop shadows on cards or buttons, no gradient overlays and no translucent or blurred panels. Hierarchy comes from colour inversion and borders. Leaving out `backdrop-blur` also helps the laptops that run this alongside streaming software.
 
-Redesigned screens have no decorative animation, and state changes should be immediate.
+Operator screens have no decorative animation, and state changes are immediate.
 
 ## Components
 
@@ -224,18 +224,36 @@ Used for the event log, saved games, rosters and shortcut lists.
 
 The Stream Deck layout and PDF layout editor use the same panels, inputs and buttons. The Stream Deck preview shows each button in the colours the user chose, and the PDF canvas shows the gamesheet as it will print, so their contents are exempt from the palette.
 
-## Screens outside this redesign
+## Broadcast screens
 
-The overlay, jumbotron, results and pre-show screens must look and behave exactly as they do today, including their share routes. The pre-show screen reuses the results styles and adds its own `.preshow-*` rules. This system doesn't apply to them: their gradients, Bebas Neue and Inter type, team colour glows and animations all stay.
+The overlay, jumbotron, results and pre-show screens go out on the stream or the rink's screen, so they're built to be read from a distance and to carry each team's identity. The operator palette doesn't apply to them, and they're the only screens with animation.
 
-They share `src/index.css` and Tailwind's theme with the rest of the app, so the redesign has to protect them in these ways:
+### Overlay
 
-- Don't edit `Overlay.tsx`, `JumbotronScoreboard.tsx` or `ResultsPage.tsx`, or the `.jumbotron-*`, `.results-*`, `.goal-sting-*`, `.lower-third*`, `.penalty-*` and `.overlay-*` rules in `src/index.css`.
-- Don't change `--font-sans` or `--font-mono` in `@theme`, because the overlay uses both. Add Outfit under a new name such as `--font-ui`, and apply it on the redesigned screens.
-- Don't remove the existing Google Fonts import, or override Tailwind's default colours, because these screens depend on them. Add the new colours under new names.
-- Don't add global `html` or `body` styles such as a background colour or font. The overlay has to stay transparent in OBS, so apply these on a wrapper around the redesigned screens.
+A browser source for OBS or vMix, on a transparent background.
 
-Only the controls for these screens get restyled, such as the overlay controls panel. Those controls keep working the same way, including the jumbotron gradients setting.
+- **Scoreboard bar:** a light, 56px bar centred at the top. Team abbreviations sit at each end, the scores are in each team's colour (text in ink or canvas, whichever reads better on it), and the clock and period sit in a black block in the middle. Numbers on the overlay use JetBrains Mono.
+- **Team logos:** 80px, hanging half off each end of the bar. The bar's end is cut to the logo's outline where the logo is solid, so no bar shows past its edge. A logo from another site comes through the server's logo proxy (`src/server/logoProxy.ts`) so its pixels can be read, and the cut comes from `src/components/overlay/useLogoEdgeMask.ts`. With no logo there's no logo space, and the end stays square.
+- **Shots bar:** sits above the board, its edges lined up with the outer edges of the home and away penalty columns.
+- **Penalties:** a column under each team's end, with the countdown in JetBrains Mono.
+- **Show and hide:** the board opens from the centre and closes back into it, with the logos riding with it.
+- **Goal:** a band in the scoring team's colour wipes across the board from that team's side, holds, then wipes away. The new score then rolls in. The logos stay still.
+- **Lower third:** two styles, chosen in the Lower third panel. Ticker: a strip with the team's logo and colour, GOAL, the scorer in large text and the assists smaller. Card: a coloured block saying GOAL, then a white card that slides out from under it with the scorer's number and name. Long text shrinks to fit. A goal lower third sits above the operator's own message.
+
+### Jumbotron, results and pre-show
+
+- **Jumbotron:** full screen in Bebas Neue and Inter, on a dark background with radial glows in each team's colour (which the operator can turn off). Everything is sized in `em` from the frame's width, so the same design shrinks into the 800×360 rink corner layout. Goals get a full-screen highlight.
+- **Results:** both teams' logos and names either side of the final score, over a background image.
+- **Pre-show:** reuses the results styles and adds its own `.preshow-*` rules.
+
+### Shared styles
+
+The broadcast screens share `src/index.css` and Tailwind's theme with the operator screens, so a change to one can reach the other:
+
+- Keep `--font-sans` (Inter) and `--font-mono` (JetBrains Mono) in `@theme` as they are, because the broadcast screens use both. Outfit is under its own name, `--font-ui`, and only `.ui` wrappers use it.
+- Keep the Google Fonts import for Bebas Neue, Inter and JetBrains Mono, and don't override Tailwind's default colours.
+- Don't add global `html` or `body` styles such as a background colour or font. The overlay has to stay transparent in OBS, so operator styles go on the `.ui` wrapper.
+- Broadcast rules use their own prefixes: `.overlay-*`, `.goal-band`, `.score-roll`, `.lt-*`, `.penalty-*`, `.jumbotron-*`, `.results-*` and `.preshow-*`.
 
 ## Responsive behavior
 
@@ -258,23 +276,18 @@ Buttons in forms stay full width on mobile for thumb reach, and interactive targ
 ### Avoid
 
 - Drop shadows, gradients and `backdrop-blur` on any surface
-- Indigo, purple or other accent colours in the interface
+- Accent colours in the operator interface beyond the palette above
 - Using team colours for buttons, links or status
 - Colour as the only signal for a game state
 - Increasing operator type sizes beyond the tokens defined here
-- Adding font families to redesigned screens beyond Outfit and the JetBrains Mono clock exception
-- Changing the overlay, jumbotron or results screens, directly or through shared styles
+- Adding font families to operator screens beyond Outfit and the JetBrains Mono clock exception
+- Changing the broadcast screens by accident through shared styles
 
-### Recommended build order
+### Checking a change
 
-1. Take reference screenshots of the overlay, jumbotron and results screens, then add the new colour tokens and type scale to `@theme` in `src/index.css` under new names, and bundle Outfit locally
-2. Replace the ambient background and rewrite `src/components/control-panel/ui/glass.tsx` so that panels, buttons and inputs follow this system, which updates most screens at once
-3. Rework the control panel: sidebar, clock, team panels, penalty rows and event log
-4. Add the validation and destructive states, then the modals and confirm dialog
-5. Rework the dashboard, team library and new game wizard with selection cards and the top navigation bar
-6. Rebuild the signed-out home page in the split layout
-7. Check team colours and logos on every redesigned screen with white, black and very light team colours, long team names and missing logos
-8. Compare the overlay, jumbotron and results screens with the reference screenshots, and check the overlay on a transparent background in OBS
+1. Check team colours and logos with white, black and very light team colours, long team names and missing logos, on the operator screens and the broadcast screens
+2. For the overlay, check real PNG logos with transparent edges, and check it on a transparent background in OBS
+3. After changing shared styles in `src/index.css`, look at the overlay, jumbotron and results screens as well as the screen you changed
 
 ### Accessibility
 
@@ -284,8 +297,8 @@ Buttons in forms stay full width on mobile for thumb reach, and interactive targ
 - Form labels stay visible and don't shift into placeholders
 - Focus indicators are a 2px outline with a 2px offset, in ink on white and canvas on black, on every interactive element
 - Icon-only buttons need an `aria-label`, and game controls should name the team, as in "Home score +1"
-- Transitions on redesigned screens should respect `prefers-reduced-motion`
+- Transitions on operator screens should respect `prefers-reduced-motion`
 
 ## Scope note
 
-This guide covers the operator screens in the web and desktop apps, and excludes the overlay, jumbotron and results screens. Operator screens are light theme only, with no dark theme planned. The printed gamesheet PDF keeps its own layout in `src/utils/gamesheetPdf.ts`. Measurements are practical targets and can be adjusted during the redesign.
+This guide covers the web and desktop apps. Operator screens are light theme only, with no dark theme planned. The printed gamesheet PDF keeps its own layout in `src/utils/gamesheetPdf.ts`.

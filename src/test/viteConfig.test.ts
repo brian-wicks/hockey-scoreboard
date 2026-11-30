@@ -7,7 +7,7 @@ describe("vite config", () => {
       const actual: any = await vi.importActual("vite");
       return {
         ...actual,
-        loadEnv: () => ({ GEMINI_API_KEY: "test-key" }),
+        loadEnv: () => ({}),
       };
     });
 
@@ -17,7 +17,8 @@ describe("vite config", () => {
 
     expect(cfg.define).toBeTruthy();
     expect(cfg.define.__APP_VERSION__).toMatch(/"\d+\.\d+\.\d+"/);
-    expect(cfg.define["process.env.GEMINI_API_KEY"]).toBe("\"test-key\"");
+    // Only the version is built into the page. Nothing from .env may be copied into it.
+    expect(Object.keys(cfg.define)).toEqual(["__APP_VERSION__"]);
 
     const manualChunks = cfg.build?.rollupOptions?.output?.manualChunks;
     if (typeof manualChunks === "function") {

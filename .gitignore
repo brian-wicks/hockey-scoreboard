@@ -11,11 +11,12 @@ id_rsa
 qodana.sarif.json
 qodana.yaml
 src/test/.tmp
-.gemini
-.geminiignore
 data/scoreboard.db
 data/scoreboard.db-shm
 data/scoreboard.db-wal
 data/teams/
 dist-electron/
 release/
+
+# Test report dumps
+coverage*.json
