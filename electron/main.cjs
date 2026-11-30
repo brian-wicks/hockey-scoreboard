@@ -22,6 +22,9 @@ process.env.SCOREBOARD_DATA_DIR = dataDir;
 
 let mainWindow = null;
 
+// The port the app's server tries first. See startServer().
+const APP_PORT = 3969;
+
 // Zoom works like Chrome's: Cmd/Ctrl + and − step through the same levels, Cmd/Ctrl 0
 // resets, and each window remembers its own level between launches. The rink corner
 // jumbotron relies on this to fine-tune its size against the LED controller's capture
@@ -38,7 +41,7 @@ function readSavedZooms() {
 }
 
 // Saved per window: "main" for the control panel, the route ("/jumbotron", "/overlay")
-// for each pop-out. Not by full URL, because the port changes every launch, and not by
+// for each pop-out. Not by full URL, because the port can change between launches, and not by
 // the current path, because the control panel changes route as the operator works.
 const zoomKeys = new WeakMap();
 
@@ -189,11 +192,12 @@ async function startServer() {
   // await), so it loads by URL rather than require().
   const { pathToFileURL } = require("url");
   const { createScoreboardServer } = await import(pathToFileURL(bundlePath).href);
-  // Port 0 lets the OS pick a free one, so a second copy of the app — or
-  // anything else already on the usual port — can't stop it from starting.
+  // A fixed port keeps the overlay and other screen addresses the same from one launch to
+  // the next, so OBS browser sources keep working. If something else already has it (a
+  // second copy of the app, say), any free port will do, and the server points the OBS
+  // sources it knows about at that one instead (src/server/obsLink.ts).
   const server = createScoreboardServer({ dataDir, clientDir: resolveClientDir() });
-  const port = await server.start(0);
-  return port;
+  return server.start(APP_PORT, { fallbackToAnyPort: true });
 }
 
 function createWindow(port) {

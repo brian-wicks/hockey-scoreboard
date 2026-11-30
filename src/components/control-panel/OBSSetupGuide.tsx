@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Cast, Check, ChevronLeft, ChevronRight, Copy, ExternalLink, X } from "lucide-react";
 import { useStore } from "../../store";
-import { getBaseUrl } from "../../lib/localMode";
+import { getBaseUrl, isLocalMode } from "../../lib/localMode";
+import ObsAutoSetup from "./ObsAutoSetup";
 import { Button, insetClass } from "./ui/primitives";
 
 interface OBSSetupGuideProps {
@@ -16,6 +17,8 @@ export default function OBSSetupGuide({ isOpen, onClose }: OBSSetupGuideProps) {
   const login = useStore((state) => state.login);
   const [step, setStep] = useState(0);
   const [copied, setCopied] = useState(false);
+  // The desktop app can set up OBS itself, so it starts there and keeps the steps for doing it by hand.
+  const [byHand, setByHand] = useState(!isLocalMode());
   const hasMarkedSeenRef = useRef(false);
 
   // @ts-ignore
@@ -26,6 +29,7 @@ export default function OBSSetupGuide({ isOpen, onClose }: OBSSetupGuideProps) {
     if (isOpen) {
       setStep(0);
       setCopied(false);
+      setByHand(!isLocalMode());
       hasMarkedSeenRef.current = false;
     }
   }, [isOpen]);
@@ -85,7 +89,9 @@ export default function OBSSetupGuide({ isOpen, onClose }: OBSSetupGuideProps) {
         </div>
 
         <div className="p-4 sm:p-6 space-y-4 min-h-[220px]">
-          {step === 0 && (
+          {!byHand && <ObsAutoSetup onSetUpByHand={() => setByHand(true)} />}
+
+          {byHand && step === 0 && (
             <div className="space-y-4">
               <div>
                 <h3 className="text-sm font-semibold text-ink">1. Get your overlay link</h3>
@@ -127,7 +133,7 @@ export default function OBSSetupGuide({ isOpen, onClose }: OBSSetupGuideProps) {
             </div>
           )}
 
-          {step === 1 && (
+          {byHand && step === 1 && (
             <div className="space-y-3">
               <div>
                 <h3 className="text-sm font-semibold text-ink">2. Add a Browser Source in OBS</h3>
@@ -144,14 +150,14 @@ export default function OBSSetupGuide({ isOpen, onClose }: OBSSetupGuideProps) {
                   Uncheck <span className="font-semibold text-ink">Shutdown source when not visible</span>.
                 </li>
                 <li>
-                  Check <span className="font-semibold text-ink">Refresh browser when scene becomes active</span>.
+                  Uncheck <span className="font-semibold text-ink">Refresh browser when scene becomes active</span>.
                 </li>
                 <li>Click OK.</li>
               </ol>
             </div>
           )}
 
-          {step === 2 && (
+          {byHand && step === 2 && (
             <div className="space-y-4">
               <div>
                 <h3 className="text-sm font-semibold text-ink">3. Preview and position</h3>
@@ -170,36 +176,44 @@ export default function OBSSetupGuide({ isOpen, onClose }: OBSSetupGuideProps) {
           )}
         </div>
 
-        <div className="flex items-center justify-between p-4 sm:p-6 border-t border-line">
-          <div className="flex items-center gap-1.5">
-            {Array.from({ length: STEP_COUNT }).map((_, i) => (
-              <div
-                key={i}
-                className={`h-1.5 rounded-full transition-colors ${
-                  i === step ? "w-5 bg-ink" : "w-1.5 bg-line"
-                }`}
-              />
-            ))}
+        {byHand ? (
+          <div className="flex items-center justify-between p-4 sm:p-6 border-t border-line">
+            <div className="flex items-center gap-1.5">
+              {Array.from({ length: STEP_COUNT }).map((_, i) => (
+                <div
+                  key={i}
+                  className={`h-1.5 rounded-full transition-colors ${
+                    i === step ? "w-5 bg-ink" : "w-1.5 bg-line"
+                  }`}
+                />
+              ))}
+            </div>
+            <div className="flex items-center gap-2">
+              {step > 0 && (
+                <Button onClick={() => setStep((s) => s - 1)} variant="ghost">
+                  <ChevronLeft size={16} />
+                  Back
+                </Button>
+              )}
+              {step < STEP_COUNT - 1 ? (
+                <Button onClick={() => setStep((s) => s + 1)} variant="primary">
+                  Next
+                  <ChevronRight size={16} />
+                </Button>
+              ) : (
+                <Button onClick={handleClose} variant="primary">
+                  Done
+                </Button>
+              )}
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            {step > 0 && (
-              <Button onClick={() => setStep((s) => s - 1)} variant="ghost">
-                <ChevronLeft size={16} />
-                Back
-              </Button>
-            )}
-            {step < STEP_COUNT - 1 ? (
-              <Button onClick={() => setStep((s) => s + 1)} variant="primary">
-                Next
-                <ChevronRight size={16} />
-              </Button>
-            ) : (
-              <Button onClick={handleClose} variant="primary">
-                Done
-              </Button>
-            )}
+        ) : (
+          <div className="flex justify-end p-4 sm:p-6 border-t border-line">
+            <Button onClick={handleClose} variant="primary">
+              Done
+            </Button>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

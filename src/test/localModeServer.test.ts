@@ -256,3 +256,82 @@ describe("local mode server auth", () => {
     expect(message).toBe("Authentication error: Operator session ended");
   });
 });
+
+describe("desktop app port and OBS setup", () => {
+  let running: Awaited<ReturnType<typeof startServer>> | null = null;
+
+  afterEach(async () => {
+    if (running) {
+      await running.server.stop();
+      await rm(running.dataDir, { recursive: true, force: true });
+      running = null;
+    }
+    delete process.env.LOCAL_MODE;
+  });
+
+  async function takenPort() {
+    const net = await import("net");
+    const blocker = net.createServer();
+    await new Promise<void>((resolve) => blocker.listen(0, "127.0.0.1", resolve));
+    return { blocker, port: (blocker.address() as { port: number }).port };
+  }
+
+  async function createLocalServer() {
+    process.env.LOCAL_MODE = "true";
+    vi.resetModules();
+    const dataDir = await mkdtemp(path.join(tmpdir(), "scoreboard-local-"));
+    const { createScoreboardServer } = await import("../../serverApp");
+    return { server: createScoreboardServer({ dataDir }), dataDir };
+  }
+
+  it("takes any free port when its usual one is in use", async () => {
+    const { blocker, port: busy } = await takenPort();
+    try {
+      const { server, dataDir } = await createLocalServer();
+      const port = await server.start(busy, { fallbackToAnyPort: true });
+      running = { server, port, dataDir };
+      expect(port).not.toBe(busy);
+      expect((await fetch(`http://127.0.0.1:${port}/api/health`)).status).toBe(200);
+    } finally {
+      blocker.close();
+    }
+  });
+
+  it("refuses a port in use unless told it can fall back", async () => {
+    const { blocker, port: busy } = await takenPort();
+    try {
+      const { server, dataDir } = await createLocalServer();
+      await expect(server.start(busy)).rejects.toMatchObject({ code: "EADDRINUSE" });
+      await rm(dataDir, { recursive: true, force: true });
+    } finally {
+      blocker.close();
+    }
+  });
+
+  it("reports OBS as not set up, and explains when OBS can't be reached", async () => {
+    running = await startServer(true);
+    const base = `http://127.0.0.1:${running.port}`;
+    await expect((await fetch(`${base}/api/obs`)).json()).resolves.toMatchObject({ connected: false, port: 4455 });
+
+    const post = (body: object) =>
+      fetch(`${base}/api/obs/setup`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    expect((await post({ port: 70000 })).status).toBe(400);
+
+    // A port nothing is listening on.
+    const { blocker, port: closedPort } = await takenPort();
+    await new Promise((resolve) => blocker.close(resolve));
+    const res = await post({ port: closedPort, password: "x" });
+    expect(res.status).toBe(502);
+    await expect(res.json()).resolves.toMatchObject({ error: expect.stringContaining("Couldn't reach OBS") });
+  });
+
+  it("has no OBS routes on the website", async () => {
+    running = await startServer(false);
+    const res = await fetch(`http://127.0.0.1:${running.port}/api/obs`);
+    expect(res.headers.get("content-type")).toMatch(/text\/html/);
+  });
+});

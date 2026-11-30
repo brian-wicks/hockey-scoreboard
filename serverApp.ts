@@ -18,6 +18,7 @@ import { applyGamePatch, type GamePatch, type PenaltyPatch, type TeamPatch } fro
 import { requestLogSerializers } from "./src/server/requestLogging.ts";
 import { assessConnectionReport, createSentryBudget, sanitizeConnectionReport } from "./src/server/connectionReports.ts";
 import { createLanAccess, DEFAULT_LAN_PORT, lanAddresses } from "./src/server/localNetwork.ts";
+import { createObsLink, DEFAULT_OBS_PORT, ObsError } from "./src/server/obsLink.ts";
 import { operatorRoom, registerOperatorAccess } from "./src/server/operatorAccess.ts";
 import { fetchRemoteLogo, LogoFetchError } from "./src/server/logoProxy.ts";
 import { OPERATOR_SESSION_ENDED_ERROR } from "./src/lib/operatorAccess.ts";
@@ -56,6 +57,7 @@ function logError(msg: string, error: unknown, context?: Record<string, unknown>
 // What a device on the rink's network is told when it tries to act as the desktop app's owner.
 const LOCAL_OWNER_ONLY_ERROR = "Authentication error: Only the computer running the app can open the control panel";
 const LAN_ACCESS_CONFIG_KEY = "lanAccess";
+const OBS_CONFIG_KEY = "obs";
 
 // Initialize Firebase Admin
 let serviceAccount = process.env.FIREBASE_SERVICE_ACCOUNT
@@ -394,6 +396,14 @@ export function createScoreboardServer(options: ScoreboardServerOptions = {}) {
 
   const httpServer = createServer(app);
   const lanAccess = createLanAccess({ httpServer, preferredPort: options.lanPort ?? DEFAULT_LAN_PORT });
+  // OBS set up from the desktop app (src/server/obsLink.ts).
+  const obsLink = localMode
+    ? createObsLink({
+        load: () => getUserConfig(LOCAL_USER_ID, OBS_CONFIG_KEY),
+        save: (value) => setUserConfig(LOCAL_USER_ID, OBS_CONFIG_KEY, value),
+        logger,
+      })
+    : null;
   const io = new Server(httpServer, {
     cors: (req, callback) => {
       callback(null, {
@@ -2207,6 +2217,46 @@ export function createScoreboardServer(options: ScoreboardServerOptions = {}) {
     });
   }
 
+  // One-click OBS setup for the desktop app. Only the computer running the app can use it.
+  if (obsLink) {
+    const appPort = () => {
+      const address = httpServer.address();
+      return typeof address === "object" && address ? address.port : 0;
+    };
+
+    app.get("/api/obs", authenticateExpress, async (_req, res) => {
+      res.json(await obsLink.status());
+    });
+
+    app.post("/api/obs/setup", authenticateExpress, async (req, res) => {
+      const port = req.body?.port ?? DEFAULT_OBS_PORT;
+      // Left out to keep the saved password.
+      const password = req.body?.password;
+      if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        return res.status(400).json({ error: "The port must be a number from 1 to 65535" });
+      }
+      if (password !== undefined && (typeof password !== "string" || password.length > 256)) {
+        return res.status(400).json({ error: "The password must be text" });
+      }
+      try {
+        const scenes = await obsLink.setUp({ port, password }, appPort());
+        res.json({ ...(await obsLink.status()), scenes });
+      } catch (error) {
+        if (error instanceof ObsError) {
+          logger.warn({ err: error, kind: error.kind }, "[OBS] Setup failed");
+          return res.status(502).json({ error: error.message });
+        }
+        logError("[OBS] Setup failed", error);
+        res.status(500).json({ error: "Couldn't set up OBS. Try again, or restart the app." });
+      }
+    });
+
+    app.delete("/api/obs", authenticateExpress, async (_req, res) => {
+      await obsLink.forget();
+      res.json(await obsLink.status());
+    });
+  }
+
   // Connection reports from screens (src/lib/connectionDiagnostics.ts), so a problem at the
   // rink can be looked into afterwards. Screens send one at most every 30 seconds, and only
   // after something went wrong, but every device at a rink can share one IP address.
@@ -2346,34 +2396,57 @@ export function createScoreboardServer(options: ScoreboardServerOptions = {}) {
     res.sendFile(join(clientDir, "index.html"));
   });
 
-  function start(port: number) {
+  function listen(port: number, host: string) {
+    return new Promise<number>((resolve, reject) => {
+      const onError = (error: Error) => {
+        httpServer.off("listening", onListening);
+        reject(error);
+      };
+      const onListening = () => {
+        httpServer.off("error", onError);
+        const address = httpServer.address();
+        resolve(typeof address === "object" && address ? address.port : port);
+      };
+      httpServer.once("error", onError);
+      httpServer.once("listening", onListening);
+      httpServer.listen(port, host);
+    });
+  }
+
+  /**
+   * Starts listening and resolves with the port. With `fallbackToAnyPort`, a port that's
+   * already taken gives way to any free one, so a second copy of the desktop app, or
+   * something else on its usual port, can't stop it starting.
+   */
+  async function start(port: number, { fallbackToAnyPort = false }: { fallbackToAnyPort?: boolean } = {}) {
     // Local mode serves an app with authentication disabled, so it stays on the
     // loopback interface — binding 0.0.0.0 there would hand anyone on the rink's
     // network full control of the game.
     const host = localMode ? "127.0.0.1" : "0.0.0.0";
-    return new Promise<number>((resolve) => {
-      httpServer.listen(port, host, () => {
-        const address = httpServer.address();
-        const selectedPort = typeof address === "object" && address ? address.port : port;
+    let selectedPort: number;
+    try {
+      selectedPort = await listen(port, host);
+    } catch (error) {
+      if (!fallbackToAnyPort || port === 0 || (error as NodeJS.ErrnoException).code !== "EADDRINUSE") throw error;
+      logger.warn({ port }, "[Server] Port already in use, so taking any free one");
+      selectedPort = await listen(0, host);
+    }
 
-        // Local mode is given port 0 (see electron/main.cjs) so the OS picks a
-        // free port each launch — a stray process already on the "usual" port
-        // can't block startup. That means the exact origin the browser window
-        // will report can't be known until now, so it's added to the CORS
-        // allowlist here rather than baked into allowedOrigins above.
-        if (localMode) {
-          allowedOrigins.add(`http://localhost:${selectedPort}`);
-          allowedOrigins.add(`http://127.0.0.1:${selectedPort}`);
-        }
+    // The desktop app can end up on a port other than its usual one (see above), so the
+    // origin its window reports isn't known until now. It's added to the CORS allowlist
+    // here rather than baked into allowedOrigins above.
+    if (localMode) {
+      allowedOrigins.add(`http://localhost:${selectedPort}`);
+      allowedOrigins.add(`http://127.0.0.1:${selectedPort}`);
+    }
 
-        logger.info({ port: selectedPort }, "[Server] Listening");
-        if (localMode) {
-          void restoreLanAccess().finally(() => resolve(selectedPort));
-        } else {
-          resolve(selectedPort);
-        }
-      });
-    });
+    logger.info({ port: selectedPort }, "[Server] Listening");
+    if (localMode) {
+      await restoreLanAccess();
+      // Not awaited: OBS may not be open yet, and the app shouldn't wait for it.
+      void obsLink?.onLaunch(selectedPort);
+    }
+    return selectedPort;
   }
 
   // Network access stays on across launches, so the tablets' saved links keep working.
@@ -2389,6 +2462,7 @@ export function createScoreboardServer(options: ScoreboardServerOptions = {}) {
   }
 
   async function stop() {
+    obsLink?.stop();
     await lanAccess.stop();
     return new Promise<void>((resolve, reject) => {
       for (const context of userContexts.values()) {
