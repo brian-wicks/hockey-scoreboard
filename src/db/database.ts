@@ -1,12 +1,10 @@
 import type { DbAdapter } from "./types.ts";
 
-export type { DBConfig, SavedGame, OperatorAccess, OperatorDeviceToken } from "./types.ts";
-
 // DB_BACKEND selects the persistence backend: "firestore" opts in explicitly;
 // anything else (unset, "sqlite", a typo) falls back to sqlite, so local dev
 // stays zero-config by construction. Staging/production set this to "firestore"
-// via ecosystem.config.cjs; vitest never sets it, so the test suite keeps
-// exercising the real sqlite adapter exactly as it did before this toggle existed.
+// via ecosystem.config.cjs. Tests replace this module with an in-memory store
+// (src/test/support/memoryDatabase.ts), and test each adapter on its own.
 const backend = process.env.DB_BACKEND === "firestore" ? "firestore" : "sqlite";
 
 // Fail fast at import time rather than on the first Firestore call deep inside a

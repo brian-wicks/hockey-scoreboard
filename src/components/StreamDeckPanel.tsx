@@ -389,7 +389,7 @@ export default function StreamDeckPanel() {
         {streamDeckConfig.buttons.map((button, index) => {
           // Resolve icon component from AVAILABLE_ICONS first, then fallback to LucideIcons
           const iconItem = AVAILABLE_ICONS.find(i => i.name === button.icon);
-          const IconComponent = iconItem ? iconItem.icon : (button.icon ? (LucideIcons as any)[button.icon] : null);
+          const IconComponent = iconItem ? iconItem.icon : (button.icon ? (LucideIcons as unknown as Record<string, LucideIcons.LucideIcon | undefined>)[button.icon] ?? null : null);
           
           const { bg, text } = resolveButtonColors(button);
 

@@ -3,7 +3,7 @@ import { afterAll, describe, expect, it, beforeAll, vi } from "vitest";
 import { mkdir, rm, writeFile } from "fs/promises";
 import path from "path";
 import { io as createClient } from "socket.io-client";
-import Database from "better-sqlite3";
+import { seedLegacyGameState } from "./support/memoryDatabase";
 import { createScoreboardServer } from "../../serverApp";
 
 // Mock firebase-admin
@@ -700,15 +700,7 @@ describe("server API", () => {
       lowerThird: { active: false, title: "", subtitle: "" },
       jumbotronGoalHighlight: null,
     };
-    // data/scoreboard.db isn't reset between runs (this file's tests all write into
-    // it directly) — clear out this userId's rows first so reruns don't hit a stale
-    // activeGameId from a previous run and skip the migration path entirely.
-    const rawDb = new Database(path.join(process.cwd(), "data", "scoreboard.db"));
-    rawDb.prepare("DELETE FROM user_game_state WHERE userId = ?").run(userId);
-    rawDb.prepare("DELETE FROM user_configs WHERE userId = ?").run(userId);
-    rawDb.prepare("DELETE FROM saved_games WHERE userId = ?").run(userId);
-    rawDb.prepare("INSERT INTO user_game_state (userId, state) VALUES (?, ?)").run(userId, JSON.stringify(legacyState));
-    rawDb.close();
+    seedLegacyGameState(userId, JSON.stringify(legacyState));
 
     const shareId = await createShare(baseUrl, userId);
     const state = await (await fetch(`${baseUrl}/api/share/${shareId}/state`)).json();
@@ -746,5 +738,98 @@ describe("server API", () => {
       headers: { "Authorization": "Bearer test-token" }
     });
     expect(await res.json()).toMatchObject(config);
+  });
+});
+
+describe("team, settings and logo routes", () => {
+  const dataDir = path.join(process.cwd(), "src/test/.tmp/server-data-teams");
+  let server: any;
+  let baseUrl: string;
+
+  const call = async (method: string, route: string, user: string, body?: unknown) => {
+    const res = await fetch(`${baseUrl}${route}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${user}`,
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    return { status: res.status, data: await res.json() };
+  };
+
+  beforeAll(async () => {
+    await mkdir(dataDir, { recursive: true });
+    await writeFile(path.join(dataDir, "streamdeck.json"), JSON.stringify({ buttons: ["from-file"] }));
+    server = createScoreboardServer({ dataDir });
+    baseUrl = `http://localhost:${await server.start(0)}`;
+  });
+
+  afterAll(async () => {
+    await server.stop();
+    await rm(dataDir, { recursive: true, force: true });
+  });
+
+  it("saves, replaces and deletes teams in the library, tidying what's sent", async () => {
+    const team = {
+      name: " Newcastle Wildcats ",
+      abbreviation: "NEW",
+      color: "#123456",
+      players: [{ jerseyNumber: "12a3", name: " Sam ", position: "c" }],
+    };
+    const saved = await call("POST", "/api/teams", "lib-user", { name: "Wildcats", team });
+    expect(saved.status).toBe(200);
+    expect(saved.data.teams[0].team).toMatchObject({
+      name: "Newcastle Wildcats",
+      players: [{ jerseyNumber: "12", name: "Sam", position: "C" }],
+    });
+
+    await call("POST", "/api/teams", "lib-user", { name: "wildcats", team: { ...team, abbreviation: "NWC" } });
+    const listed = await call("GET", "/api/teams", "lib-user");
+    expect(listed.data).toHaveLength(1);
+    expect(listed.data[0].team.abbreviation).toBe("NWC");
+
+    expect((await call("POST", "/api/teams", "lib-user", { name: " " })).status).toBe(400);
+
+    const deleted = await call("DELETE", `/api/teams/${encodeURIComponent("WILDCATS")}`, "lib-user");
+    expect(deleted.data.teams).toEqual([]);
+  });
+
+  it("saves a preset from the current game's teams and deletes it", async () => {
+    await call("POST", "/api/team-defaults", "preset-user", {
+      homeTeam: { name: "Newcastle Wildcats", abbreviation: "NEW", color: "#123456" },
+      awayTeam: { name: "Northumbria Kings", abbreviation: "NOR", color: "#654321" },
+    });
+    const defaults = await call("GET", "/api/team-defaults", "preset-user");
+    expect(defaults.data.homeTeam).toMatchObject({ name: "Newcastle Wildcats", abbreviation: "NEW" });
+    expect(defaults.data.awayTeam).toMatchObject({ name: "Northumbria Kings", color: "#654321" });
+
+    const saved = await call("POST", "/api/team-presets", "preset-user", { name: "Derby" });
+    expect(saved.data.presets[0]).toMatchObject({
+      name: "Derby",
+      homeTeam: { name: "Newcastle Wildcats" },
+      awayTeam: { name: "Northumbria Kings" },
+    });
+    expect((await call("GET", "/api/team-presets", "preset-user")).data).toHaveLength(1);
+    expect((await call("DELETE", "/api/team-presets/derby", "preset-user")).data.presets).toEqual([]);
+  });
+
+  it("keeps onboarding state per user", async () => {
+    expect((await call("GET", "/api/onboarding", "onboard-user")).data).toEqual({});
+    await call("POST", "/api/onboarding", "onboard-user", { obsSetupSeen: true });
+    expect((await call("GET", "/api/onboarding", "onboard-user")).data).toEqual({ obsSetupSeen: true });
+  });
+
+  it("starts a new user from the data folder's file until they save their own", async () => {
+    expect((await call("GET", "/api/streamdeck", "deck-user")).data).toEqual({ buttons: ["from-file"] });
+    await call("POST", "/api/streamdeck", "deck-user", { buttons: ["mine"] });
+    expect((await call("GET", "/api/streamdeck", "deck-user")).data).toEqual({ buttons: ["mine"] });
+  });
+
+  it("only passes on a team logo hosted elsewhere", async () => {
+    expect((await call("GET", "/api/logo/home", "logo-user")).status).toBe(404);
+    expect((await call("GET", "/api/logo/middle", "logo-user")).data).toEqual({ error: "Unknown team" });
+    const unauthenticated = await fetch(`${baseUrl}/api/logo/home`);
+    expect(unauthenticated.status).toBe(401);
   });
 });

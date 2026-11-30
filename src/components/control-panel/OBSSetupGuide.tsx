@@ -21,7 +21,6 @@ export default function OBSSetupGuide({ isOpen, onClose }: OBSSetupGuideProps) {
   const [byHand, setByHand] = useState(!isLocalMode());
   const hasMarkedSeenRef = useRef(false);
 
-  // @ts-ignore
   const baseUrl = getBaseUrl().replace(/\/+$/, "");
   const overlayUrl = `${baseUrl}/overlay`;
 

@@ -23,6 +23,17 @@ export interface LayoutAnchor {
 
 type Section = string;
 
+/** A layout section's values, read by name. Sections differ in shape, so this reads any of them. */
+type SectionValues = Record<string, unknown> & { yFromTop?: unknown; cols?: Record<string, unknown> };
+
+function sectionOf(layout: GamesheetPdfLayout, section: Section): SectionValues {
+  return (layout as unknown as Record<string, SectionValues | undefined>)[section] ?? {};
+}
+
+function withSection(layout: GamesheetPdfLayout, section: Section, values: SectionValues): GamesheetPdfLayout {
+  return { ...layout, [section]: values } as GamesheetPdfLayout;
+}
+
 /** Anchors for a group whose X keys sit directly on the section (rosters, shots). */
 function flatGroup(section: Section, group: string, cols: Array<[string, string]>): LayoutAnchor[] {
   return cols.map(([key, label]) => ({
@@ -30,13 +41,11 @@ function flatGroup(section: Section, group: string, cols: Array<[string, string]
     group,
     label,
     get: (layout) => {
-      const s = (layout as any)[section] ?? {};
+      const s = sectionOf(layout, section);
       return { x: Number(s[key]) || 0, yFromTop: Number(s.yFromTop) || 0 };
     },
-    set: (layout, pos) => ({
-      ...layout,
-      [section]: { ...(layout as any)[section], [key]: pos.x, yFromTop: pos.yFromTop },
-    }),
+    set: (layout, pos) =>
+      withSection(layout, section, { ...sectionOf(layout, section), [key]: pos.x, yFromTop: pos.yFromTop }),
   }));
 }
 
@@ -47,17 +56,13 @@ function colGroup(section: Section, group: string, cols: Array<[string, string]>
     group,
     label,
     get: (layout) => {
-      const s = (layout as any)[section] ?? {};
+      const s = sectionOf(layout, section);
       return { x: Number(s.cols?.[key]) || 0, yFromTop: Number(s.yFromTop) || 0 };
     },
-    set: (layout, pos) => ({
-      ...layout,
-      [section]: {
-        ...(layout as any)[section],
-        yFromTop: pos.yFromTop,
-        cols: { ...(layout as any)[section]?.cols, [key]: pos.x },
-      },
-    }),
+    set: (layout, pos) => {
+      const s = sectionOf(layout, section);
+      return withSection(layout, section, { ...s, yFromTop: pos.yFromTop, cols: { ...s.cols, [key]: pos.x } });
+    },
   }));
 }
 

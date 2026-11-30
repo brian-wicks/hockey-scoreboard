@@ -1,7 +1,14 @@
 import "@testing-library/jest-dom/vitest";
 import { vi } from "vitest";
+import { resetMemoryDatabase } from "./support/memoryDatabase";
 
 process.env.NODE_ENV = "test";
+
+// Tests never touch a real database. The server's storage runs in memory instead, and
+// each test file starts with it empty. The adapter tests import the SQLite and Firestore
+// adapters directly, with their own mocks, so they still test those.
+vi.mock("../db/database.ts", () => import("./support/memoryDatabase"));
+resetMemoryDatabase();
 
 // Mock Firebase
 vi.mock("firebase/app", () => ({

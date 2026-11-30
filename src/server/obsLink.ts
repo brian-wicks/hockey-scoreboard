@@ -59,7 +59,7 @@ export interface WebSocketLike {
 export type WebSocketFactory = (url: string, protocol: string) => WebSocketLike;
 
 const defaultWebSocket: WebSocketFactory = (url, protocol) =>
-  new (globalThis as any).WebSocket(url, protocol) as WebSocketLike;
+  new WebSocket(url, protocol) as unknown as WebSocketLike;
 
 /** obs-websocket's answer to its password challenge. */
 export function authResponse(password: string, salt: string, challenge: string) {
@@ -404,5 +404,3 @@ export function createObsLink({
     },
   };
 }
-
-export type ObsLink = ReturnType<typeof createObsLink>;

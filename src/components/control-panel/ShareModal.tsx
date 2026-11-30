@@ -29,7 +29,6 @@ export default function ShareModal({ isOpen, onClose }: ShareModalProps) {
   const [isGeneratingShare, setIsGeneratingShare] = useState(false);
   const hasLoadedShareRef = useRef(false);
 
-  // @ts-ignore
   const baseUrl = getBaseUrl().replace(/\/+$/, "");
 
   // With network access on in the desktop app, links to copy or scan use this computer's

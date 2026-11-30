@@ -466,7 +466,6 @@ export default function Overlay({
               penalty={p}
               style={
                 {
-                  // @ts-ignore custom CSS var
                   "--penalty-hide-shift": `${-(mainAnimationVars.scoreboardHeight / 2 + PENALTY_ROW_HEIGHT_PX / 2 + index * PENALTY_ROW_HEIGHT_PX)}px`,
                 } as CSSProperties
               }

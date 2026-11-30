@@ -27,8 +27,8 @@ vi.mock("firebase-admin/auth", () => ({
   })),
 }));
 // A share link whose lookup hits a database fault.
-vi.mock("../db/database", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../db/database")>();
+vi.mock("../db/database", async () => {
+  const actual = await import("./support/memoryDatabase");
   return {
     ...actual,
     getShareUserId: vi.fn(async (shareId: string) => {

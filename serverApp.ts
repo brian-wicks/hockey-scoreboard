@@ -4,7 +4,7 @@ import { randomUUID } from "crypto";
 import { Server, Socket } from "socket.io";
 import { fileURLToPath } from "url";
 import { dirname, join, resolve } from "path";
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "fs";
+import { writeFileSync, mkdirSync } from "fs";
 import { initializeApp, cert } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import cors from "cors";
@@ -16,21 +16,29 @@ import * as Sentry from "@sentry/node";
 import { isLocalModeEnv, LOCAL_USER_ID } from "./src/lib/localMode.ts";
 import { applyGamePatch, type GamePatch, type PenaltyPatch, type TeamPatch } from "./src/utils/gamePatch.ts";
 import { requestLogSerializers } from "./src/server/requestLogging.ts";
+import type {
+  Penalty,
+  EventType,
+  GameEvent,
+  TeamState,
+  GameState,
+} from "./src/server/gameTypes.ts";
 import { assessConnectionReport, createSentryBudget, sanitizeConnectionReport } from "./src/server/connectionReports.ts";
 import { createLanAccess, DEFAULT_LAN_PORT, lanAddresses } from "./src/server/localNetwork.ts";
 import { createObsLink, DEFAULT_OBS_PORT, ObsError } from "./src/server/obsLink.ts";
 import { operatorRoom, registerOperatorAccess } from "./src/server/operatorAccess.ts";
-import { fetchRemoteLogo, LogoFetchError } from "./src/server/logoProxy.ts";
+import { registerLogoRoutes } from "./src/server/logoProxy.ts";
+import { authUserId } from "./src/server/authUser.ts";
+import { createTeamStore, registerTeamRoutes } from "./src/server/teams.ts";
+import { createConfigLoader, registerUserConfigRoutes, type ConfigWithFallback } from "./src/server/userConfigRoutes.ts";
+import { registerShareRoutes } from "./src/server/shareRoutes.ts";
 import { OPERATOR_SESSION_ENDED_ERROR } from "./src/lib/operatorAccess.ts";
-import { INVALID_SHARE_LINK_ERROR, isValidShareName, normalizeShareName } from "./src/lib/shareNames.ts";
+import { INVALID_SHARE_LINK_ERROR } from "./src/lib/shareNames.ts";
 import {
   getUserConfig, 
   setUserConfig, 
   getGameState,
   getShareUserId,
-  getUserIdShare,
-  setUserIdShare,
-  claimShareId,
   getSavedGames,
   getSavedGame,
   createSavedGame,
@@ -80,143 +88,6 @@ if (serviceAccount) {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-interface Penalty {
-  id: string;
-  playerNumber: string;
-  timeRemaining: number;
-  duration: number;
-  infraction: string;
-}
-
-type EventType =
-  | "goal"
-  | "goal_revoked"
-  | "penalty_added"
-  | "penalty_over_notice"
-  | "shot_on_goal"
-  | "goalie_change"
-  | "period_start"
-  | "period_end";
-
-interface GameEvent {
-  id: string;
-  type: EventType;
-  team: "home" | "away";
-  penaltyId?: string;
-  penaltyDurationMs?: number;
-  period: string;
-  clockTime: string;
-  endClockTime?: string;
-  playerNumber?: string;
-  infraction?: string;
-  scorer?: string;
-  assist1?: string;
-  assist2?: string;
-  goalie?: string;
-  shotDelta?: number;
-  removalReason?: "manual" | "expired";
-  opId?: string;
-  note?: string;
-  readOnly?: boolean;
-  createdAt: number;
-}
-
-interface TeamState {
-  name: string;
-  abbreviation: string;
-  score: number;
-  shots: number;
-  timeouts: number;
-  logo: string;
-  color: string;
-  penalties: Penalty[];
-  players: TeamPlayer[];
-}
-
-type PlayerPosition = "" | "C" | "A" | "NM";
-
-interface TeamPlayer {
-  id: string;
-  jerseyNumber: string;
-  name: string;
-  position: PlayerPosition;
-}
-
-interface TeamIdentity {
-  name: string;
-  abbreviation: string;
-  logo: string;
-  color: string;
-}
-
-interface TeamPresetTeam extends TeamIdentity {
-  players: TeamPlayer[];
-}
-
-interface TeamDefaults {
-  homeTeam: TeamPresetTeam;
-  awayTeam: TeamPresetTeam;
-}
-
-interface TeamPreset extends TeamDefaults {
-  homeTeam: TeamPresetTeam;
-  awayTeam: TeamPresetTeam;
-  name: string;
-  updatedAt: number;
-}
-
-interface SavedTeam {
-  name: string;
-  team: TeamPresetTeam;
-  updatedAt: number;
-}
-
-interface ClockState {
-  timeRemaining: number;
-  isRunning: boolean;
-  lastUpdate: number;
-}
-
-interface GameState {
-  homeTeam: TeamState;
-  awayTeam: TeamState;
-  clock: ClockState;
-  period: string;
-  eventLog: GameEvent[];
-  overlayVisible: boolean;
-  overlayLayout: "main";
-  overlayCorner?: "top-left" | "top-right" | "bottom-left" | "bottom-right";
-  jumbotronGradientsEnabled: boolean;
-  /** "rink" draws the 800×360 board the rink's LED controller captures from the top-left of the screen. */
-  jumbotronLayout?: "standard" | "rink";
-  /** Rink layout only: size the board in screen pixels on high-density displays. Defaults to on. */
-  jumbotronMatchScreenPixels?: boolean;
-  /** Corner layout only: extra size for the board on top of page zoom, as a factor. 1 is 800×360. */
-  jumbotronCornerScale?: number;
-  /** The redesigned jumbotron, or the rink software's design. Applies full screen and in the corner. Defaults to "standard", the redesigned one. */
-  jumbotronDesign?: "rink" | "standard";
-  lowerThird?: {
-    active: boolean;
-    title: string;
-    subtitle?: string;
-  };
-  /** How the overlay draws the lower third. Defaults to "ticker". */
-  lowerThirdStyle?: "ticker" | "card";
-  preshow?: {
-    view: "teams" | "home" | "away";
-    rosterPage: number;
-    faceoffAt: number | null;
-    rotation?: { enabled: boolean; intervalSeconds: number; startedAt: number };
-  };
-  jumbotronGoalHighlight?: {
-    team: "home" | "away";
-    scorer: string;
-    assist1?: string;
-    assist2?: string;
-    expiresAt: number;
-  } | null;
-}
-
 export interface ScoreboardServerOptions {
   dataDir?: string;
   /** The port the desktop app tries first for devices on the network. */
@@ -242,12 +113,9 @@ export function createScoreboardServer(options: ScoreboardServerOptions = {}) {
     logger.warn("[Local mode] Authentication is disabled; every request runs as the local operator.");
   }
 
-  const SHORTCUTS_FILE = join(dataDir, "shortcuts.json");
-  const STREAMDECK_FILE = join(dataDir, "streamdeck.json");
-  const TEAM_DEFAULTS_FILE = join(dataDir, "team-defaults.json");
-  const TEAM_PRESETS_FILE = join(dataDir, "team-presets.json");
-  const TEAM_LIBRARY_FILE = join(dataDir, "team-library.json");
-  const PDF_LAYOUT_FILE = join(dataDir, "gamesheet-layout.json");
+
+  const teams = createTeamStore({ dataDir, now, randomId, logError });
+  const loadConfigWithFallback = createConfigLoader(dataDir);
 
   const app = express();
 
@@ -456,7 +324,7 @@ export function createScoreboardServer(options: ScoreboardServerOptions = {}) {
       }
     }
 
-    const persistedDefaults = ignoreSavedState ? null : await readTeamDefaults(userId);
+    const persistedDefaults = ignoreSavedState ? null : await teams.readTeamDefaults(userId);
     return {
       gameState: {
         homeTeam: persistedDefaults ? { ...baseHomeTeam, ...persistedDefaults.homeTeam } : baseHomeTeam,
@@ -591,39 +459,6 @@ export function createScoreboardServer(options: ScoreboardServerOptions = {}) {
     players: [],
   };
 
-  function extractTeamIdentity(team: TeamState): TeamIdentity {
-    return {
-      name: team.name,
-      abbreviation: team.abbreviation,
-      logo: team.logo,
-      color: team.color,
-    };
-  }
-
-  function normalizeTeamPlayers(players: unknown): TeamPlayer[] {
-    if (!Array.isArray(players)) return [];
-    return players.map((player, index) => {
-      const raw = (player ?? {}) as Partial<TeamPlayer>;
-      const rawPosition = String(raw.position ?? "").toUpperCase();
-      const position: PlayerPosition = rawPosition === "C" || rawPosition === "A" || rawPosition === "NM" ? rawPosition : "";
-      return {
-        id: String(raw.id ?? randomId() ?? `p-${now()}-${index}`),
-        jerseyNumber: String(raw.jerseyNumber ?? "")
-          .replace(/\D/g, "")
-          .slice(0, 2),
-        name: String(raw.name ?? "").trim(),
-        position,
-      };
-    });
-  }
-
-  function extractPresetTeam(team: TeamState): TeamPresetTeam {
-    return {
-      ...extractTeamIdentity(team),
-      players: normalizeTeamPlayers(team.players),
-    };
-  }
-
   function normalizePenalties(penalties: unknown): Penalty[] {
     if (!Array.isArray(penalties)) return [];
     return penalties
@@ -641,7 +476,7 @@ export function createScoreboardServer(options: ScoreboardServerOptions = {}) {
     if (!patch || typeof patch !== "object" || Array.isArray(patch)) return undefined;
     const raw = patch as Record<string, unknown>;
     const result: Record<string, unknown> = { ...raw };
-    if ("players" in raw) result.players = normalizeTeamPlayers(raw.players);
+    if ("players" in raw) result.players = teams.normalizeTeamPlayers(raw.players);
     if ("penalties" in raw) result.penalties = normalizePenalties(raw.penalties);
     return result as Partial<TeamState>;
   }
@@ -686,131 +521,6 @@ export function createScoreboardServer(options: ScoreboardServerOptions = {}) {
     }
 
     return sanitized;
-  }
-
-  function normalizePresetTeam(data: unknown): TeamPresetTeam {
-    const raw = (data ?? {}) as Partial<TeamPresetTeam>;
-    return {
-      name: String(raw.name ?? "").trim(),
-      abbreviation: String(raw.abbreviation ?? "").trim(),
-      logo: String(raw.logo ?? "").trim(),
-      color: String(raw.color ?? "").trim(),
-      players: normalizeTeamPlayers(raw.players),
-    };
-  }
-
-  async function readTeamDefaults(userId: string): Promise<TeamDefaults | null> {
-    try {
-      const dataStr = await getUserConfig(userId, "team-defaults");
-      const data = dataStr ? JSON.parse(dataStr) : null;
-      if (!data) {
-        // Fallback to global file for initial default if it exists
-        if (existsSync(TEAM_DEFAULTS_FILE)) {
-          const fileData = JSON.parse(readFileSync(TEAM_DEFAULTS_FILE, "utf-8"));
-          return {
-            homeTeam: normalizePresetTeam(fileData.homeTeam),
-            awayTeam: normalizePresetTeam(fileData.awayTeam),
-          } as TeamDefaults;
-        }
-        return null;
-      }
-      return {
-        homeTeam: normalizePresetTeam(data.homeTeam),
-        awayTeam: normalizePresetTeam(data.awayTeam),
-      } as TeamDefaults;
-    } catch (error) {
-      logError("Error reading team defaults", error, { userId });
-      return null;
-    }
-  }
-
-  async function writeTeamDefaults(userId: string, defaults: TeamDefaults): Promise<void> {
-    await setUserConfig(userId, "team-defaults", JSON.stringify(defaults));
-  }
-
-  async function readPdfLayout(userId: string): Promise<unknown | null> {
-    try {
-      const dataStr = await getUserConfig(userId, "pdf-layout");
-      if (dataStr) return JSON.parse(dataStr);
-
-      if (existsSync(PDF_LAYOUT_FILE)) {
-        return JSON.parse(readFileSync(PDF_LAYOUT_FILE, "utf-8"));
-      }
-      return null;
-    } catch (error) {
-      logError("Error reading PDF layout", error, { userId });
-      return null;
-    }
-  }
-
-  async function writePdfLayout(userId: string, layout: unknown): Promise<void> {
-    await setUserConfig(userId, "pdf-layout", JSON.stringify(layout));
-  }
-
-  async function readTeamPresets(userId: string): Promise<TeamPreset[]> {
-    try {
-      const dataStr = await getUserConfig(userId, "team-presets");
-      const data = dataStr ? JSON.parse(dataStr) : null;
-      if (!Array.isArray(data)) {
-        if (existsSync(TEAM_PRESETS_FILE)) {
-          return JSON.parse(readFileSync(TEAM_PRESETS_FILE, "utf-8"));
-        }
-        return [];
-      }
-      return data
-        .map((preset) => {
-          const raw = (preset ?? {}) as Partial<TeamPreset>;
-          const name = String(raw.name ?? "").trim();
-          if (!name) return null;
-
-          return {
-            name,
-            homeTeam: normalizePresetTeam(raw.homeTeam),
-            awayTeam: normalizePresetTeam(raw.awayTeam),
-            updatedAt: typeof raw.updatedAt === "number" ? raw.updatedAt : now(),
-          } as TeamPreset;
-        })
-        .filter((preset): preset is TeamPreset => Boolean(preset));
-    } catch (error) {
-      logError("Error reading team presets", error, { userId });
-      return [];
-    }
-  }
-
-  async function writeTeamPresets(userId: string, presets: TeamPreset[]): Promise<void> {
-    await setUserConfig(userId, "team-presets", JSON.stringify(presets));
-  }
-
-  async function readTeamLibrary(userId: string): Promise<SavedTeam[]> {
-    try {
-      const dataStr = await getUserConfig(userId, "team-library");
-      const data = dataStr ? JSON.parse(dataStr) : null;
-      if (!Array.isArray(data)) {
-        if (existsSync(TEAM_LIBRARY_FILE)) {
-          return JSON.parse(readFileSync(TEAM_LIBRARY_FILE, "utf-8"));
-        }
-        return [];
-      }
-      return data
-        .map((entry) => {
-          const raw = (entry ?? {}) as Partial<SavedTeam>;
-          const name = String(raw.name ?? "").trim();
-          if (!name) return null;
-          return {
-            name,
-            team: normalizePresetTeam(raw.team),
-            updatedAt: typeof raw.updatedAt === "number" ? raw.updatedAt : now(),
-          } as SavedTeam;
-        })
-        .filter((entry): entry is SavedTeam => Boolean(entry));
-    } catch (error) {
-      logError("Error reading team library", error, { userId });
-      return [];
-    }
-  }
-
-  async function writeTeamLibrary(userId: string, teams: SavedTeam[]): Promise<void> {
-    await setUserConfig(userId, "team-library", JSON.stringify(teams));
   }
 
   function formatClockTime(timeRemainingMs: number): string {
@@ -1230,13 +940,6 @@ export function createScoreboardServer(options: ScoreboardServerOptions = {}) {
     io.to(userId).emit("activeGame", gameId);
   }
 
-  async function persistCurrentTeamDefaults(userId: string, gameState: GameState): Promise<void> {
-    await writeTeamDefaults(userId, {
-      homeTeam: extractPresetTeam(gameState.homeTeam),
-      awayTeam: extractPresetTeam(gameState.awayTeam),
-    });
-  }
-
   // Same reasoning as emitGameState: every caller has already established this
   // user's context (either just inside getUserContext's own creation path, or
   // after an earlier `await getUserContext(userId)` in the calling handler), so
@@ -1296,16 +999,9 @@ export function createScoreboardServer(options: ScoreboardServerOptions = {}) {
     }, 100);
   }
 
-  // A user's saved config, or the global file for someone who hasn't saved one.
-  async function loadConfigWithFallback(userId: string, key: string, fallbackFile: string): Promise<unknown> {
-    const dataStr = await getUserConfig(userId, key);
-    if (dataStr) return JSON.parse(dataStr);
-    return existsSync(fallbackFile) ? JSON.parse(readFileSync(fallbackFile, "utf-8")) : null;
-  }
-
-  async function loadOperatorConfigValue(userId: string, key: string, fallbackFile: string): Promise<unknown> {
+  async function loadOperatorConfigValue(userId: string, key: ConfigWithFallback): Promise<unknown> {
     try {
-      return await loadConfigWithFallback(userId, key, fallbackFile);
+      return await loadConfigWithFallback(userId, key);
     } catch (error) {
       logError("Error reading config for second operator", error, { userId, key });
       return null;
@@ -1395,7 +1091,7 @@ export function createScoreboardServer(options: ScoreboardServerOptions = {}) {
         res.status(401).json({ error: LOCAL_OWNER_ONLY_ERROR });
         return;
       }
-      (req as any).user = { uid: LOCAL_USER_ID };
+      req.user = { uid: LOCAL_USER_ID };
       next();
       return;
     }
@@ -1409,7 +1105,7 @@ export function createScoreboardServer(options: ScoreboardServerOptions = {}) {
     const token = authHeader.split(" ")[1];
     try {
       const decodedToken = await getAuth().verifyIdToken(token);
-      (req as any).user = decodedToken;
+      req.user = { uid: decodedToken.uid };
       next();
     } catch (error) {
       logger.error({ err: error, method: req.method, url: req.url }, "[Express] Auth error");
@@ -1832,59 +1528,14 @@ export function createScoreboardServer(options: ScoreboardServerOptions = {}) {
 
     if (isOperator) {
       const [streamDeck, shortcuts] = await Promise.all([
-        loadOperatorConfigValue(userId, "streamdeck", STREAMDECK_FILE),
-        loadOperatorConfigValue(userId, "shortcuts", SHORTCUTS_FILE),
+        loadOperatorConfigValue(userId, "streamdeck"),
+        loadOperatorConfigValue(userId, "shortcuts"),
       ]);
       socket.emit("operatorConfig", { streamDeck, shortcuts });
     }
   });
 
-  app.get("/api/shortcuts", authenticateExpress, async (req, res) => {
-    const userId = (req as any).user.uid;
-    try {
-      res.json(await loadConfigWithFallback(userId, "shortcuts", SHORTCUTS_FILE));
-    } catch (error) {
-      logError("Error reading shortcuts", error, { userId });
-      res.json(null);
-    }
-  });
-
-  app.post("/api/shortcuts", authenticateExpress, async (req, res) => {
-    const userId = (req as any).user.uid;
-    if (!Array.isArray(req.body)) {
-      res.status(400).json({ success: false, error: "Invalid shortcuts payload" });
-      return;
-    }
-    try {
-      await setUserConfig(userId, "shortcuts", JSON.stringify(req.body));
-      res.json({ success: true });
-    } catch (error) {
-      logError("Error saving shortcuts", error, { userId });
-      res.status(500).json({ success: false, error: "Failed to save shortcuts" });
-    }
-  });
-
-  app.get("/api/onboarding", authenticateExpress, async (req, res) => {
-    const userId = (req as any).user.uid;
-    try {
-      const dataStr = await getUserConfig(userId, "onboarding");
-      res.json(dataStr ? JSON.parse(dataStr) : {});
-    } catch (error) {
-      logError("Error loading onboarding state", error, { userId });
-      res.status(500).json({ success: false, error: "Failed to load onboarding state" });
-    }
-  });
-
-  app.post("/api/onboarding", authenticateExpress, async (req, res) => {
-    const userId = (req as any).user.uid;
-    try {
-      await setUserConfig(userId, "onboarding", JSON.stringify(req.body));
-      res.json({ success: true });
-    } catch (error) {
-      logError("Error saving onboarding state", error, { userId });
-      res.status(500).json({ success: false, error: "Failed to save onboarding state" });
-    }
-  });
+  registerUserConfigRoutes({ app, authenticate: authenticateExpress, loadConfigWithFallback, logError });
 
   // Offline file storage. Firebase Storage is unreachable in local mode, so team
   // logos and gamesheet templates are written next to the local database and
@@ -1914,7 +1565,7 @@ export function createScoreboardServer(options: ScoreboardServerOptions = {}) {
       authenticateExpress,
       express.raw({ type: Object.keys(ALLOWED_UPLOAD_TYPES), limit: "10mb" }),
       async (req, res) => {
-        const userId = (req as any).user.uid;
+        const userId = authUserId(req);
         const contentType = (req.headers["content-type"] || "").split(";")[0].trim();
         const allowed = ALLOWED_UPLOAD_TYPES[contentType];
 
@@ -1950,237 +1601,14 @@ export function createScoreboardServer(options: ScoreboardServerOptions = {}) {
     app.use("/uploads", express.static(UPLOADS_DIR));
   }
 
-  app.get("/api/streamdeck", authenticateExpress, async (req, res) => {
-    const userId = (req as any).user.uid;
-    try {
-      res.json(await loadConfigWithFallback(userId, "streamdeck", STREAMDECK_FILE));
-    } catch (error) {
-      logError("Error reading Stream Deck config", error, { userId });
-      res.json(null);
-    }
-  });
+  registerTeamRoutes({ app, authenticate: authenticateExpress, teams, getUserContext, emitGameState, now, logError });
 
-  app.post("/api/streamdeck", authenticateExpress, async (req, res) => {
-    const userId = (req as any).user.uid;
-    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
-      res.status(400).json({ success: false, error: "Invalid Stream Deck config" });
-      return;
-    }
-    try {
-      await setUserConfig(userId, "streamdeck", JSON.stringify(req.body));
-      res.json({ success: true });
-    } catch (error) {
-      logError("Error saving Stream Deck config", error, { userId });
-      res.status(500).json({ success: false, error: "Failed to save Stream Deck config" });
-    }
-  });
-
-  app.get("/api/pdf-layout", authenticateExpress, async (req, res) => {
-    const userId = (req as any).user.uid;
-    const layout = await readPdfLayout(userId);
-    if (!layout) {
-      res.status(404).json({ error: "No saved PDF layout" });
-      return;
-    }
-    res.json(layout);
-  });
-
-  app.post("/api/pdf-layout", authenticateExpress, async (req, res) => {
-    const userId = (req as any).user.uid;
-    try {
-      const layout = req.body;
-      if (!layout || typeof layout !== "object") {
-        res.status(400).json({ error: "Invalid layout" });
-        return;
-      }
-      await writePdfLayout(userId, layout);
-      res.json({ success: true });
-    } catch (error) {
-      logError("Error saving PDF layout", error, { userId });
-      res.status(500).json({ success: false, error: "Failed to save PDF layout" });
-    }
-  });
-
-  app.get("/api/team-defaults", authenticateExpress, async (req, res) => {
-    const userId = (req as any).user.uid;
-    const { gameState } = await getUserContext(userId);
-    res.json({
-      homeTeam: extractPresetTeam(gameState.homeTeam),
-      awayTeam: extractPresetTeam(gameState.awayTeam),
-    });
-  });
-
-  app.post("/api/team-defaults", authenticateExpress, async (req, res) => {
-    const userId = (req as any).user.uid;
-    try {
-      const context = await getUserContext(userId);
-      const updates = req.body as Partial<TeamDefaults>;
-      if (updates.homeTeam) {
-        const preset = normalizePresetTeam(updates.homeTeam);
-        context.gameState.homeTeam = {
-          ...context.gameState.homeTeam,
-          name: preset.name || context.gameState.homeTeam.name,
-          abbreviation: preset.abbreviation || context.gameState.homeTeam.abbreviation,
-          logo: preset.logo ?? context.gameState.homeTeam.logo,
-          color: preset.color || context.gameState.homeTeam.color,
-          players: preset.players ?? context.gameState.homeTeam.players,
-        };
-      }
-      if (updates.awayTeam) {
-        const preset = normalizePresetTeam(updates.awayTeam);
-        context.gameState.awayTeam = {
-          ...context.gameState.awayTeam,
-          name: preset.name || context.gameState.awayTeam.name,
-          abbreviation: preset.abbreviation || context.gameState.awayTeam.abbreviation,
-          logo: preset.logo ?? context.gameState.awayTeam.logo,
-          color: preset.color || context.gameState.awayTeam.color,
-          players: preset.players ?? context.gameState.awayTeam.players,
-        };
-      }
-      await persistCurrentTeamDefaults(userId, context.gameState);
-      emitGameState(userId);
-      res.json({ success: true });
-    } catch (error) {
-      logError("Error saving team defaults", error, { userId });
-      res.status(500).json({ success: false, error: "Failed to save team defaults" });
-    }
-  });
-
-  app.get("/api/team-presets", authenticateExpress, async (req, res) => {
-    const userId = (req as any).user.uid;
-    res.json(await readTeamPresets(userId));
-  });
-
-  app.post("/api/team-presets", authenticateExpress, async (req, res) => {
-    const userId = (req as any).user.uid;
-    try {
-      const context = await getUserContext(userId);
-      const payload = req.body as Partial<TeamPreset>;
-      const name = String(payload.name ?? "").trim();
-      if (!name) {
-        return res.status(400).json({ success: false, error: "Preset name is required" });
-      }
-
-      const homeTeam = payload.homeTeam ? normalizePresetTeam(payload.homeTeam) : extractPresetTeam(context.gameState.homeTeam);
-      const awayTeam = payload.awayTeam ? normalizePresetTeam(payload.awayTeam) : extractPresetTeam(context.gameState.awayTeam);
-
-      const presets = await readTeamPresets(userId);
-      const existingIndex = presets.findIndex((preset) => preset.name.toLowerCase() === name.toLowerCase());
-      const nextPreset: TeamPreset = {
-        name,
-        homeTeam,
-        awayTeam,
-        updatedAt: now(),
-      };
-
-      if (existingIndex >= 0) {
-        presets[existingIndex] = nextPreset;
-      } else {
-        presets.push(nextPreset);
-      }
-
-      await writeTeamPresets(userId, presets);
-      res.json({ success: true, presets });
-    } catch (error) {
-      logError("Error saving team preset", error, { userId });
-      res.status(500).json({ success: false, error: "Failed to save team preset" });
-    }
-  });
-
-  app.delete<{ name: string }>("/api/team-presets/:name", authenticateExpress, async (req, res) => {
-    const userId = (req as any).user.uid;
-    try {
-      const name = decodeURIComponent(req.params.name);
-      const presets = await readTeamPresets(userId);
-      const filtered = presets.filter((preset) => preset.name.toLowerCase() !== name.toLowerCase());
-      await writeTeamPresets(userId, filtered);
-      res.json({ success: true, presets: filtered });
-    } catch (error) {
-      logError("Error deleting team preset", error, { userId });
-      res.status(500).json({ success: false, error: "Failed to delete team preset" });
-    }
-  });
-
-  app.get("/api/teams", authenticateExpress, async (req, res) => {
-    const userId = (req as any).user.uid;
-    res.json(await readTeamLibrary(userId));
-  });
-
-  app.post("/api/teams", authenticateExpress, async (req, res) => {
-    const userId = (req as any).user.uid;
-    try {
-      const context = await getUserContext(userId);
-      const payload = req.body as Partial<SavedTeam>;
-      const name = String(payload.name ?? "").trim();
-      if (!name) {
-        return res.status(400).json({ success: false, error: "Team name is required" });
-      }
-
-      const team = payload.team ? normalizePresetTeam(payload.team) : extractPresetTeam(context.gameState.homeTeam);
-      const teams = await readTeamLibrary(userId);
-      const existingIndex = teams.findIndex((entry) => entry.name.toLowerCase() === name.toLowerCase());
-      const nextEntry: SavedTeam = {
-        name,
-        team,
-        updatedAt: now(),
-      };
-
-      if (existingIndex >= 0) {
-        teams[existingIndex] = nextEntry;
-      } else {
-        teams.push(nextEntry);
-      }
-
-      await writeTeamLibrary(userId, teams);
-      res.json({ success: true, teams });
-    } catch (error) {
-      logError("Error saving team entry", error, { userId });
-      res.status(500).json({ success: false, error: "Failed to save team entry" });
-    }
-  });
-
-  app.delete<{ name: string }>("/api/teams/:name", authenticateExpress, async (req, res) => {
-    const userId = (req as any).user.uid;
-    try {
-      const name = decodeURIComponent(req.params.name);
-      const teams = await readTeamLibrary(userId);
-      const filtered = teams.filter((entry) => entry.name.toLowerCase() !== name.toLowerCase());
-      await writeTeamLibrary(userId, filtered);
-      res.json({ success: true, teams: filtered });
-    } catch (error) {
-      logError("Error deleting team entry", error, { userId });
-      res.status(500).json({ success: false, error: "Failed to delete team entry" });
-    }
-  });
-
-  app.get("/api/share", authenticateExpress, async (req, res) => {
-    const userId = (req as any).user.uid;
-    const shareId = await getUserIdShare(userId);
-    res.json({ shareId });
-  });
-
-  app.post("/api/share", shareCreationLimiter, authenticateExpress, async (req, res) => {
-    const userId = (req as any).user.uid;
-    const requestedName: unknown = req.body?.shareId;
-    if (requestedName !== undefined) {
-      const name = typeof requestedName === "string" ? normalizeShareName(requestedName) : requestedName;
-      if (!isValidShareName(name)) {
-        res.status(400).json({ error: "Use 4 to 40 letters, numbers and hyphens." });
-        return;
-      }
-      if (!(await claimShareId(userId, name))) {
-        res.status(409).json({ error: "That name is already taken" });
-        return;
-      }
-      res.json({ shareId: name });
-      return;
-    }
-    // Unlike randomId() (used for non-sensitive event/roster ids), a share link is an
-    // unauthenticated bearer token for a user's live game state, so it needs a
-    // cryptographically secure generator rather than Math.random().
-    const shareId = randomUUID();
-    await setUserIdShare(userId, shareId);
-    res.json({ shareId });
+  registerShareRoutes({
+    app,
+    authenticate: authenticateExpress,
+    creationLimiter: shareCreationLimiter,
+    getUserContext,
+    buildGameStatePayload,
   });
 
   // Network access for the desktop app (src/server/localNetwork.ts). Only the computer
@@ -2299,58 +1727,18 @@ export function createScoreboardServer(options: ScoreboardServerOptions = {}) {
     res.status(204).end();
   });
 
-  // The current game's team logo, fetched and passed on from this server so the overlay
-  // can read its pixels to cut the scoreboard to the logo's shape (see logoProxy.ts).
-  const sendTeamLogo = async (userId: string, team: string, requested: unknown, res: express.Response) => {
-    if (team !== "home" && team !== "away") return res.status(404).json({ error: "Unknown team" });
-    const { gameState } = await getUserContext(userId);
-    const logo = (team === "home" ? gameState.homeTeam : gameState.awayTeam).logo ?? "";
-    // The page names the logo it wants. If the game has moved on to a different one, say
-    // so rather than send a logo the page didn't ask for.
-    if (typeof requested === "string" && requested !== logo) {
-      return res.status(409).json({ error: "That logo is no longer the team's logo" });
-    }
-    // Uploaded and inline logos are already readable by the page, so there's nothing to fetch.
-    if (!/^https?:\/\//i.test(logo)) return res.status(404).json({ error: "No remote logo" });
-    try {
-      const { body, contentType } = await fetchRemoteLogo(logo);
-      res.set({
-        "Content-Type": contentType,
-        "Cache-Control": "private, max-age=3600",
-        "X-Content-Type-Options": "nosniff",
-        // An SVG served from this site must never run script if opened directly.
-        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
-      });
-      return res.send(body);
-    } catch (error) {
-      const status = error instanceof LogoFetchError ? error.status : 502;
-      logger.warn({ err: error, team }, "[Logo] Could not fetch team logo");
-      return res.status(status).json({ error: "Could not fetch logo" });
-    }
-  };
-
-  app.get("/api/logo/:team", authenticateExpress, async (req, res) => {
-    await sendTeamLogo((req as any).user.uid, String(req.params.team), req.query.src, res);
-  });
-
-  app.get("/api/share/:shareId/logo/:team", async (req, res) => {
-    const userId = await getShareUserId(String(req.params.shareId));
-    if (!userId) return res.status(404).json({ error: "Invalid share link" });
-    await sendTeamLogo(userId, String(req.params.team), req.query.src, res);
-  });
-
-  app.get("/api/share/:shareId/state", async (req, res) => {
-    const { shareId } = req.params;
-    const userId = await getShareUserId(shareId);
-    if (!userId) {
-      return res.status(404).json({ error: "Invalid share link" });
-    }
-    const { gameState } = await getUserContext(userId);
-    res.json(buildGameStatePayload(gameState));
+  // The current game's team logos, passed on from this server so the overlay can read
+  // their pixels to cut the scoreboard to each logo's shape (see logoProxy.ts).
+  registerLogoRoutes({
+    app,
+    authenticate: authenticateExpress,
+    getShareUserId,
+    getGameState: async (userId) => (await getUserContext(userId)).gameState,
+    onFetchFailed: (error, team) => logger.warn({ err: error, team }, "[Logo] Could not fetch team logo"),
   });
 
   app.get("/api/games", authenticateExpress, async (req, res) => {
-    const userId = (req as any).user.uid;
+    const userId = authUserId(req);
     const games = await getSavedGames(userId);
     res.json(games.map(g => ({
       id: g.id,
@@ -2361,7 +1749,7 @@ export function createScoreboardServer(options: ScoreboardServerOptions = {}) {
   });
 
   app.get<{ id: string }>("/api/games/:id", authenticateExpress, async (req, res) => {
-    const userId = (req as any).user.uid;
+    const userId = authUserId(req);
     const game = await getSavedGame(req.params.id, userId);
     if (!game) {
       return res.status(404).json({ error: "Game not found" });
@@ -2370,7 +1758,7 @@ export function createScoreboardServer(options: ScoreboardServerOptions = {}) {
   });
 
   app.delete<{ id: string }>("/api/games/:id", authenticateExpress, async (req, res) => {
-    const userId = (req as any).user.uid;
+    const userId = authUserId(req);
     // Read before the delete, since a context loaded afterwards wouldn't find the game.
     let isActiveGame = false;
     try {

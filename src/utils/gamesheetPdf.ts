@@ -22,6 +22,10 @@ export type GamesheetPdfLayout = {
     awayYFromTop: number;
     size: number;
     align: "left" | "center" | "right";
+    /** Older layouts: Y measured from the bottom. */
+    homeY?: number;
+    /** Older layouts: Y measured from the bottom. */
+    awayY?: number;
   };
   // Legacy (v1) used right-column origin; kept for backward compatibility.
   rightColumnXRatio?: number;
@@ -66,6 +70,9 @@ export type GamesheetPdfLayout = {
     maxLines: number;
     cols: { timeX: number; scorerX: number; assist1X: number; assist2X: number };
     aligns: { time: "left" | "center" | "right"; scorer: "left" | "center" | "right"; assist1: "left" | "center" | "right"; assist2: "left" | "center" | "right" };
+
+    /** Older layouts: a single X for the whole table, from the right column's origin. */
+    x?: number;
   };
   homeGoals: {
     yFromTop: number;
@@ -74,6 +81,9 @@ export type GamesheetPdfLayout = {
     maxLines: number;
     cols: { timeX: number; scorerX: number; assist1X: number; assist2X: number };
     aligns: { time: "left" | "center" | "right"; scorer: "left" | "center" | "right"; assist1: "left" | "center" | "right"; assist2: "left" | "center" | "right" };
+
+    /** Older layouts: a single X for the whole table, from the right column's origin. */
+    x?: number;
   };
 
   awayPenalties: {
@@ -151,10 +161,27 @@ export type GamesheetPdfLayout = {
   };
 
   // X values support either absolute PDF points (> 1) or width ratios (0..1) for backward compatibility.
-  awayShots: { x: number; yFromTop: number; size: number; align: "left" | "center" | "right" };
-  homeShots: { x: number; yFromTop: number; size: number; align: "left" | "center" | "right" };
+  // Older layouts stored Y from the bottom as `y`.
+  awayShots: { x: number; yFromTop: number; size: number; align: "left" | "center" | "right"; y?: number };
+  homeShots: { x: number; yFromTop: number; size: number; align: "left" | "center" | "right"; y?: number };
 
   debugGridStep: number;
+};
+
+/** Fields that only layouts saved by older versions have. */
+interface LegacySectionFields {
+  x?: number;
+  y?: number;
+  homeY?: number;
+  awayY?: number;
+  align?: "left" | "center" | "right";
+}
+
+/** A layout as saved, possibly by an older version: any section or field can be missing. */
+export type SavedGamesheetPdfLayout = {
+  [K in keyof GamesheetPdfLayout]?: GamesheetPdfLayout[K] extends object
+    ? Partial<GamesheetPdfLayout[K]> & LegacySectionFields
+    : GamesheetPdfLayout[K];
 };
 
 // Mirrors gamesheet-layout.json, the layout lined up against the bundled blank gamesheet.
@@ -822,9 +849,9 @@ export async function buildGamesheetPdfBytes(
   // Team names near the bottom labels.
   {
     const legacyHomeY =
-      typeof (layout.teamNames as any).homeY === "number" ? (layout.teamNames as any).homeY : null;
+      typeof layout.teamNames.homeY === "number" ? layout.teamNames.homeY : null;
     const legacyAwayY =
-      typeof (layout.teamNames as any).awayY === "number" ? (layout.teamNames as any).awayY : null;
+      typeof layout.teamNames.awayY === "number" ? layout.teamNames.awayY : null;
 
     const homeYFromTop = legacyHomeY === null ? layout.teamNames.homeYFromTop : legacyHomeY;
     const awayYFromTop = legacyAwayY === null ? layout.teamNames.awayYFromTop : legacyAwayY;
@@ -1160,7 +1187,7 @@ export async function buildGamesheetPdfBytes(
         if (xs.total !== null) drawDebugAnchor(page, xs.total, y, `${label}.total`);
       }
 
-      const aligns = (cfg as any).aligns ?? {};
+      const aligns: Partial<typeof cfg.aligns> = cfg.aligns ?? {};
       drawLines({ page, font, x: xs.num, y, lineHeight, lines: cols.nums, size, maxLines: cfg.maxLines, align: aligns.num ?? "left" });
       drawLines({ page, font, x: xs.name, y, lineHeight, lines: cols.names, size, maxLines: cfg.maxLines, align: aligns.name ?? "left" });
       drawLines({ page, font, x: xs.time, y, lineHeight, lines: cols.times, size, maxLines: cfg.maxLines, align: aligns.time ?? "left" });
@@ -1212,8 +1239,7 @@ export async function buildGamesheetPdfBytes(
       const size = s(layout, cfg.size);
 
       // Back-compat: older layouts stored a single x (possibly from right column origin).
-      const legacyAny = cfg as any;
-      const legacyBaseX = typeof legacyAny.x === "number" ? resolveLegacyRightX(legacyAny.x, width, layout) : null;
+      const legacyBaseX = typeof cfg.x === "number" ? resolveLegacyRightX(cfg.x, width, layout) : null;
 
       const colX = (key: keyof GamesheetPdfLayout["awayGoals"]["cols"], fallback: number) => {
         const x = (cfg.cols?.[key] ?? fallback) as number;
@@ -1234,7 +1260,7 @@ export async function buildGamesheetPdfBytes(
         drawDebugAnchor(page, xs.a2, y, `${label}.assist2`);
       }
 
-      const aligns = (cfg as any).aligns ?? {};
+      const aligns: Partial<typeof cfg.aligns> = cfg.aligns ?? {};
       drawLines({ page, font, x: xs.time, y, lineHeight, lines: cols.times, size, maxLines: cfg.maxLines, align: aligns.time ?? "left" });
       drawLines({ page, font, x: xs.scorer, y, lineHeight, lines: cols.scorers, size, maxLines: cfg.maxLines, align: aligns.scorer ?? "left" });
       drawLines({ page, font, x: xs.a1, y, lineHeight, lines: cols.a1s, size, maxLines: cfg.maxLines, align: aligns.assist1 ?? "left" });
@@ -1308,7 +1334,7 @@ export async function buildGamesheetPdfBytes(
         drawDebugAnchor(page, xs.end, y, `${label}.end`);
       }
 
-      const aligns = (cfg as any).aligns ?? {};
+      const aligns: Partial<typeof cfg.aligns> = cfg.aligns ?? {};
       drawLines({ page, font, x: xs.player, y, lineHeight, lines: cols.playerNums, size, maxLines: cfg.maxLines, align: aligns.playerNum ?? "left" });
       drawLines({ page, font, x: xs.pim, y, lineHeight, lines: cols.pims, size, maxLines: cfg.maxLines, align: aligns.pim ?? "left" });
       drawLines({ page, font, x: xs.offence, y, lineHeight, lines: cols.offences, size, maxLines: cfg.maxLines, align: aligns.offence ?? "left" });
@@ -1324,9 +1350,9 @@ export async function buildGamesheetPdfBytes(
   {
     // Legacy (v1) stored shots Y from bottom as `y`.
     const legacyHomeY =
-      typeof (layout.homeShots as any).y === "number" ? (layout.homeShots as any).y : null;
+      typeof layout.homeShots.y === "number" ? layout.homeShots.y : null;
     const legacyAwayY =
-      typeof (layout.awayShots as any).y === "number" ? (layout.awayShots as any).y : null;
+      typeof layout.awayShots.y === "number" ? layout.awayShots.y : null;
 
     const homeYFromTop = legacyHomeY === null ? layout.homeShots.yFromTop : height - legacyHomeY;
     const awayYFromTop = legacyAwayY === null ? layout.awayShots.yFromTop : height - legacyAwayY;

@@ -19,6 +19,7 @@ import {
   issueDeviceToken,
   verifyPin,
 } from "./operatorCredentials.ts";
+import { authUserId } from "./authUser.ts";
 
 const SESSION_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const SESSION_LIMIT = 30;
@@ -97,7 +98,7 @@ export function registerOperatorAccess({
   });
 
   app.get("/api/operator-access", authenticate, async (req, res) => {
-    const userId = (req as any).user.uid;
+    const userId = authUserId(req);
     try {
       const access = await getUserOperatorAccess(userId);
       res.json({ operatorId: access?.operatorId ?? null, needsPin: access?.pinHash === "", pin: access?.pin || null });
@@ -108,7 +109,7 @@ export function registerOperatorAccess({
   });
 
   app.post("/api/operator-access", creationLimiter, authenticate, async (req, res) => {
-    const userId = (req as any).user.uid;
+    const userId = authUserId(req);
     try {
       // The whole request holds the owner's lock, so two requests can't both see no
       // record and pick different links, and a removal can't be undone by a request
@@ -132,7 +133,7 @@ export function registerOperatorAccess({
   });
 
   app.delete("/api/operator-access", authenticate, async (req, res) => {
-    const userId = (req as any).user.uid;
+    const userId = authUserId(req);
     try {
       await runExclusive(`user:${userId}`, async () => {
         const existing = await getUserOperatorAccess(userId);

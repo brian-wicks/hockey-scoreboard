@@ -50,7 +50,7 @@ vi.mock("../server/operatorCredentials.ts", async (importOriginal) => {
 });
 
 vi.mock("../db/database.ts", async () => {
-  const actual = await vi.importActual<typeof import("../db/database.ts")>("../db/database.ts");
+  const actual = await import("./support/memoryDatabase");
   return {
     ...actual,
     getOperatorAccess: vi.fn(async (operatorId: string) => {

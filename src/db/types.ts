@@ -1,9 +1,3 @@
-export interface DBConfig {
-  userId: string;
-  key: string;
-  value: string;
-}
-
 export interface SavedGame {
   id: string;
   userId: string;

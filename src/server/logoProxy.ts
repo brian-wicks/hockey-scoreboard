@@ -1,5 +1,7 @@
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import type { Express, RequestHandler, Response } from "express";
+import { authUserId } from "./authUser.ts";
 
 /*
  * The overlay cuts the scoreboard's ends to the shape of each team's logo, which means
@@ -123,4 +125,59 @@ export async function fetchRemoteLogo(
     return { body, contentType };
   }
   throw new LogoFetchError("Logo redirects too many times");
+}
+
+/** The routes the overlay fetches team logos from: the signed-in user's, and a share link's. */
+export function registerLogoRoutes({
+  app,
+  authenticate,
+  getShareUserId,
+  getGameState,
+  onFetchFailed,
+  fetchLogo = fetchRemoteLogo,
+}: {
+  app: Express;
+  authenticate: RequestHandler;
+  getShareUserId: (shareId: string) => Promise<string | null>;
+  getGameState: (userId: string) => Promise<{ homeTeam: { logo?: string }; awayTeam: { logo?: string } }>;
+  onFetchFailed: (error: unknown, team: string) => void;
+  fetchLogo?: (url: string) => Promise<{ body: Buffer; contentType: string }>;
+}) {
+  const sendTeamLogo = async (userId: string, team: string, requested: unknown, res: Response) => {
+    if (team !== "home" && team !== "away") return res.status(404).json({ error: "Unknown team" });
+    const gameState = await getGameState(userId);
+    const logo = (team === "home" ? gameState.homeTeam : gameState.awayTeam).logo ?? "";
+    // The page names the logo it wants. If the game has moved on to a different one, say
+    // so rather than send a logo the page didn't ask for.
+    if (typeof requested === "string" && requested !== logo) {
+      return res.status(409).json({ error: "That logo is no longer the team's logo" });
+    }
+    // Uploaded and inline logos are already readable by the page, so there's nothing to fetch.
+    if (!/^https?:\/\//i.test(logo)) return res.status(404).json({ error: "No remote logo" });
+    try {
+      const { body, contentType } = await fetchLogo(logo);
+      res.set({
+        "Content-Type": contentType,
+        "Cache-Control": "private, max-age=3600",
+        "X-Content-Type-Options": "nosniff",
+        // An SVG served from this site must never run script if opened directly.
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+      });
+      return res.send(body);
+    } catch (error) {
+      const status = error instanceof LogoFetchError ? error.status : 502;
+      onFetchFailed(error, team);
+      return res.status(status).json({ error: "Could not fetch logo" });
+    }
+  };
+
+  app.get("/api/logo/:team", authenticate, async (req, res) => {
+    await sendTeamLogo(authUserId(req), String(req.params.team), req.query.src, res);
+  });
+
+  app.get("/api/share/:shareId/logo/:team", async (req, res) => {
+    const userId = await getShareUserId(String(req.params.shareId));
+    if (!userId) return res.status(404).json({ error: "Invalid share link" });
+    await sendTeamLogo(userId, String(req.params.team), req.query.src, res);
+  });
 }
