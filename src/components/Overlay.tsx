@@ -1,15 +1,40 @@
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useStore } from "../store";
+import { apiBaseUrl, useStore } from "../store";
 import { formatPenaltyTimeMs } from "../utils/clock";
 import { useClockDisplay, useLivePenaltyMs } from "../hooks/useClockDisplay";
 import LowerThird from "./overlay/LowerThird";
+import { getReadableTextColor } from "../utils/color";
+import { edgeMaskStyle, type FetchProxiedLogo, useLogoEdgeMask } from "./overlay/useLogoEdgeMask";
 
-const GOAL_STING_DURATION_MS = 1900;
-const GOAL_SCORE_REVEAL_MS = 280;
+// The GOAL band wipes out of the scoring team's logo, holds across the board, then wipes
+// off the far end. The new score is put in as it starts to leave, so it's revealed behind it.
+const GOAL_STING_DURATION_MS = 2900;
+const GOAL_SCORE_REVEAL_MS = 2550;
+// How long the new score takes to roll up (.score-roll in index.css).
+const SCORE_ROLL_MS = 320;
 const PENALTY_ANIMATION_MS = 260;
 const MAIN_HIDE_PENALTY_LIFT_MS = 260;
 const MAIN_HIDE_SCOREBOARD_CLOSE_MS = 320;
 const PENALTY_ROW_HEIGHT_PX = 40;
+// Team logos hang half over the outer ends of the scoreboard. A team with a logo gets this
+// much room inside its box for the half that overlaps; one without gets none.
+const LOGO_INSET_PX = 44;
+// The abbreviation and score columns (w-24 + w-16). Penalties sit under exactly this width.
+const TEAM_COLUMNS_WIDTH_PX = 160;
+
+/** Gets the current game's logo through this app's server, so its pixels can be read. */
+const fetchProxiedLogo: FetchProxiedLogo = async (side, logo) => {
+  const { shareId, user } = useStore.getState();
+  const base = shareId ? `/api/share/${encodeURIComponent(shareId)}/logo/${side}` : `/api/logo/${side}`;
+  // The logo's own address goes in the request, so each logo has its own address here and
+  // the browser never hands back a cached copy of another game's logo.
+  const path = `${base}?src=${encodeURIComponent(logo)}`;
+  const headers: Record<string, string> = {};
+  if (!shareId && typeof user?.getIdToken === "function") headers.Authorization = `Bearer ${await user.getIdToken()}`;
+  const response = await fetch(`${apiBaseUrl()}${path}`, { headers });
+  if (!response.ok) throw new Error(`Logo request failed with ${response.status}`);
+  return response.blob();
+};
 type GoalTeam = "home" | "away";
 type MainTransitionStage = "idle" | "hiding-penalties" | "hiding-close" | "showing-open" | "showing-penalties";
 interface GoalEvent {
@@ -100,14 +125,32 @@ function useAnimatedPenalties(penalties: any[], animationMs: number): AnimatedPe
   return animatedPenalties;
 }
 
-export default function Overlay({ skipConnect = false }: { skipConnect?: boolean } = {}) {
+export default function Overlay({
+  skipConnect = false,
+  embedded = false,
+}: {
+  skipConnect?: boolean;
+  /** Fill the parent element rather than the window, for previews inside another page. */
+  embedded?: boolean;
+} = {}) {
   const { gameState, serverTimeOffsetMs, updateState, ensureInitialized } = useStore();
   const [renderedLayout, setRenderedLayout] = useState<"main">("main");
   const [displayScores, setDisplayScores] = useState({ home: 0, away: 0 });
-  const [goalSting, setGoalSting] = useState<{ active: boolean; team: GoalTeam }>({
+  // run counts goals, so back-to-back goals for the same team restart the band.
+  const [goalSting, setGoalSting] = useState<{ active: boolean; team: GoalTeam; run: number }>({
     active: false,
     team: "home",
+    run: 0,
   });
+  // The last score a goal put in, so only that number rolls up.
+  const [scoreReveal, setScoreReveal] = useState<{ team: GoalTeam; run: number } | null>(null);
+  // Once it has rolled in it's an ordinary number again, so hiding and showing the
+  // overlay doesn't roll it a second time.
+  useEffect(() => {
+    if (!scoreReveal) return;
+    const timer = setTimeout(() => setScoreReveal(null), SCORE_ROLL_MS);
+    return () => clearTimeout(timer);
+  }, [scoreReveal]);
   const [mainTransitionStage, setMainTransitionStage] = useState<MainTransitionStage>("idle");
   const [keepMainVisibleForHide, setKeepMainVisibleForHide] = useState(false);
   const previousScoresRef = useRef<{ home: number; away: number } | null>(null);
@@ -193,13 +236,14 @@ export default function Overlay({ skipConnect = false }: { skipConnect?: boolean
 
     clearStingTimers();
     stingStateRef.current = { active: true, team: nextGoal.team };
-    setGoalSting({ active: true, team: nextGoal.team });
+    setGoalSting((current) => ({ active: true, team: nextGoal.team, run: current.run + 1 }));
 
     revealTimeoutRef.current = setTimeout(() => {
       setDisplayScores((current) => ({
         ...current,
         [nextGoal.team]: nextGoal.targetScore,
       }));
+      setScoreReveal((current) => ({ team: nextGoal.team, run: (current?.run ?? 0) + 1 }));
     }, goalScoreRevealMs);
 
     stingTimeoutRef.current = setTimeout(() => {
@@ -354,6 +398,11 @@ export default function Overlay({ skipConnect = false }: { skipConnect?: boolean
 
   const homePenalties = useAnimatedPenalties(gameState?.homeTeam.penalties ?? [], penaltyAnimationMs);
   const awayPenalties = useAnimatedPenalties(gameState?.awayTeam.penalties ?? [], penaltyAnimationMs);
+  const homeEdgeMask = useLogoEdgeMask(gameState?.homeTeam.logo, "home", fetchProxiedLogo);
+  const awayEdgeMask = useLogoEdgeMask(gameState?.awayTeam.logo, "away", fetchProxiedLogo);
+  const homeBoxMask = edgeMaskStyle({ home: homeEdgeMask });
+  const awayBoxMask = edgeMaskStyle({ away: awayEdgeMask });
+  const goalBandMask = edgeMaskStyle({ home: homeEdgeMask, away: awayEdgeMask });
 
   useLayoutEffect(() => {
     if (renderedLayout !== "main") return;
@@ -366,7 +415,7 @@ export default function Overlay({ skipConnect = false }: { skipConnect?: boolean
       }
     };
     window.addEventListener("resize", resizeHandler);
-    return () => window.addEventListener("resize", resizeHandler);
+    return () => window.removeEventListener("resize", resizeHandler);
   }, [renderedLayout, homePenalties.length, awayPenalties.length, gameState?.period]);
 
   if (!gameState) return null;
@@ -389,9 +438,12 @@ export default function Overlay({ skipConnect = false }: { skipConnect?: boolean
   const borderClass = "border-zinc-300";
   const bgClass = "bg-zinc-100 text-zinc-900";
   const textClass = "text-zinc-900";
+  // Drawn as an inset shadow so the score boxes paint over it, instead of a border that
+  // runs across the top and bottom of the team colour.
+  const teamBoxOutline = "shadow-[inset_0_0_0_1px_#d4d4d8]";
   const mutedText = "text-zinc-600";
-  const subtleText = "text-zinc-500";
-  const scoreBg = "bg-zinc-200";
+  const homeInset = homeTeam.logo ? LOGO_INSET_PX : 0;
+  const awayInset = awayTeam.logo ? LOGO_INSET_PX : 0;
   const penaltiesLifting = mainTransitionStage === "hiding-penalties";
   const penaltiesHiddenStatic = mainTransitionStage === "hiding-close" || mainTransitionStage === "showing-open";
   const penaltiesDropping = mainTransitionStage === "showing-penalties";
@@ -438,7 +490,7 @@ export default function Overlay({ skipConnect = false }: { skipConnect?: boolean
 
   return (
     <div
-      className="relative w-screen h-screen overflow-hidden bg-transparent font-sans text-zinc-900"
+      className={`relative ${embedded ? "w-full h-full" : "w-screen h-screen"} overflow-hidden bg-transparent font-sans text-zinc-900`}
     >
       {/* A goal takes over from the operator's lower third while it's on, then the operator's
           comes back if it's still switched on. The goal comes second so it's drawn on top
@@ -471,6 +523,7 @@ export default function Overlay({ skipConnect = false }: { skipConnect?: boolean
         >
           <div
             ref={shotsPanelRef}
+            style={{ marginLeft: homeInset, marginRight: awayInset }}
             className={`relative z-10 px-4 py-1 border ${borderClass} ${bgClass} flex items-center gap-4 overflow-hidden ${
               shotsHiding ? "main-overlay-shots-hide" : ""
             } ${shotsHiddenStatic ? "main-overlay-shots-hidden-static" : ""} ${shotsShowing ? "main-overlay-shots-show" : ""}`}
@@ -488,88 +541,85 @@ export default function Overlay({ skipConnect = false }: { skipConnect?: boolean
             } ${scoreboardOpening ? "main-overlay-scoreboard-opening" : ""}`}
           >
             {goalSting.active && (
-              <div className="absolute inset-0 overflow-hidden pointer-events-none z-20">
-                <div
-                  className={`goal-sting-overlay goal-sting-light ${goalSting.team === "home" ? "goal-sting-home" : "goal-sting-away"}`}
-                  style={
-                    {
-                      "--goal-sting-color": goalSting.team === "home" ? homeTeam.color : awayTeam.color,
-                    } as Record<string, string>
-                  }
-                >
-                  <div className="goal-sting-banner">
-                    <span className="goal-sting-line" />
-                    <span className="goal-sting-label">
-                      {scoringTeamData.logo && (
-                        <img
-                          src={scoringTeamData.logo}
-                          alt={scoringTeamData.abbreviation}
-                          className="goal-sting-logo"
-                        />
-                      )}
-                      <span className="goal-sting-text">GOAL!</span>
-                    </span>
-                    <span className="goal-sting-line" />
-                  </div>
-                </div>
+              <div
+                key={goalSting.run}
+                className={`goal-band goal-band-${goalSting.team}`}
+                style={{
+                  backgroundColor: scoringTeamData.color,
+                  color: getReadableTextColor(scoringTeamData.color),
+                  ...goalBandMask,
+                }}
+                data-testid="goal-band"
+              >
+                <span className="goal-band-content">GOAL</span>
               </div>
             )}
-            
+
             {/* Home Team */}
             <div className="relative">
-              <div className={`flex items-center h-14 ${bgClass} border-y border-l ${borderClass}`}>
-                <div className="w-2 h-full" style={{ backgroundColor: homeTeam.color }} />
-                {homeTeam.logo && (
-                  <div className="pl-3 w-8 h-8 flex items-center justify-center overflow-visible">
-                    <img src={homeTeam.logo} alt={homeTeam.abbreviation} className="h-8 w-8 scale-150 object-contain" />
-                  </div>
-                )}
+              <div
+                className={`flex items-center h-14 ${bgClass} ${teamBoxOutline}`}
+                style={{ paddingLeft: homeInset, ...homeBoxMask }}
+              >
                 <div className="px-4 font-bold text-2xl tracking-wider w-24 text-center">
                   {homeTeam.abbreviation}
                 </div>
-                <div className={`px-4 ${scoreBg} h-full flex items-center justify-center font-mono text-3xl font-bold w-16`}>
-                  {displayScores.home}
+                <div
+                  className="relative overflow-hidden px-4 h-full flex items-center justify-center font-mono text-3xl font-bold w-16"
+                  style={{ backgroundColor: homeTeam.color, color: getReadableTextColor(homeTeam.color) }}
+                  data-testid="home-score"
+                >
+                  <span
+                    key={scoreReveal?.team === "home" ? scoreReveal.run : 0}
+                    className={scoreReveal?.team === "home" ? "score-roll" : undefined}
+                  >
+                    {displayScores.home}
+                  </span>
                 </div>
               </div>
+              {homeTeam.logo && <img src={homeTeam.logo} alt={homeTeam.abbreviation} className="overlay-logo overlay-logo-home" />}
             </div>
 
             {/* Center Clock & Period */}
-              <div
-                className={`flex flex-col items-center justify-center px-6 h-14 ${bgClass} min-w-35 border-x border-y ${borderClass}`}
-              >
-                <div className="text-3xl font-mono font-bold tracking-tighter text-amber-700">
-                  {displayTime}
-                </div>
-                <div className={`text-xs font-bold tracking-widest uppercase mt-1 ${subtleText}`}>
-                  {period}
-                </div>
-              </div>
+            <div className="flex flex-col items-center justify-center px-6 h-14 bg-zinc-900 text-white min-w-35">
+              <div className="text-3xl font-mono font-bold tracking-tighter">{displayTime}</div>
+              <div className="text-xs font-bold tracking-widest uppercase mt-1 text-zinc-400">{period}</div>
+            </div>
 
             {/* Away Team */}
             <div className="relative">
-              <div className={`flex items-center h-14 ${bgClass} border-y border-r ${borderClass}`}>
-                <div className={`px-4 ${scoreBg} h-full flex items-center justify-center font-mono text-3xl font-bold w-16`}>
-                  {displayScores.away}
+              <div
+                className={`flex items-center h-14 ${bgClass} ${teamBoxOutline}`}
+                style={{ paddingRight: awayInset, ...awayBoxMask }}
+              >
+                <div
+                  className="relative overflow-hidden px-4 h-full flex items-center justify-center font-mono text-3xl font-bold w-16"
+                  style={{ backgroundColor: awayTeam.color, color: getReadableTextColor(awayTeam.color) }}
+                  data-testid="away-score"
+                >
+                  <span
+                    key={scoreReveal?.team === "away" ? scoreReveal.run : 0}
+                    className={scoreReveal?.team === "away" ? "score-roll" : undefined}
+                  >
+                    {displayScores.away}
+                  </span>
                 </div>
                 <div className="px-4 font-bold text-2xl tracking-wider w-24 text-center">
                   {awayTeam.abbreviation}
                 </div>
-                {awayTeam.logo && (
-                  <div className="pr-3 w-8 h-8 flex items-center justify-center overflow-visible">
-                    <img src={awayTeam.logo} alt={awayTeam.abbreviation} className="h-8 w-8 scale-150 object-contain" />
-                  </div>
-                )}
-                <div className="w-2 h-full" style={{ backgroundColor: awayTeam.color }} />
               </div>
+              {awayTeam.logo && <img src={awayTeam.logo} alt={awayTeam.abbreviation} className="overlay-logo overlay-logo-away" />}
             </div>
           </div>
 
-          <div className="absolute top-full left-0 right-0 z-20 flex">
-            <div className="w-1/2 pr-[70px]">
+          {/* Penalties sit under each team's abbreviation and score, so their outer edges
+              line up with the ends of the shots bar. */}
+          <div className="absolute top-full left-0 right-0 z-20 flex justify-between">
+            <div style={{ marginLeft: homeInset, width: TEAM_COLUMNS_WIDTH_PX }} data-testid="home-penalties">
               {renderPenaltyTimers(homePenalties)}
             </div>
 
-            <div className="w-1/2 pl-[70px]">
+            <div style={{ marginRight: awayInset, width: TEAM_COLUMNS_WIDTH_PX }} data-testid="away-penalties">
               {renderPenaltyTimers(awayPenalties)}
             </div>
           </div>

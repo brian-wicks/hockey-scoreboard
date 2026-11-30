@@ -132,6 +132,28 @@ describe("server API", () => {
     expect(resLoadBad.status).toBe(404);
   });
 
+  it("only passes on the team logo the game actually has", async () => {
+    const baseUrl = `http://localhost:${port}`;
+    const userId = "token-logo";
+    const shareId = (
+      await (await fetch(`${baseUrl}/api/share`, { method: "POST", headers: { Authorization: `Bearer ${userId}` } })).json()
+    ).shareId;
+
+    // No remote logo yet: the page reads uploaded and inline logos itself.
+    expect((await fetch(`${baseUrl}/api/share/${shareId}/logo/home`)).status).toBe(404);
+
+    const client = createClient(baseUrl, { transports: ["websocket"], forceNew: true, auth: { token: userId } });
+    await new Promise<void>((resolve) => client.on("connect", () => resolve()));
+    client.emit("updateGameState", { homeTeam: { logo: "https://logos.example/new.png" } as any });
+    await new Promise((r) => setTimeout(r, 200));
+    client.close();
+
+    // A page still asking for the previous game's logo is told it has changed.
+    const stale = await fetch(`${baseUrl}/api/share/${shareId}/logo/home?src=${encodeURIComponent("https://logos.example/old.png")}`);
+    expect(stale.status).toBe(409);
+    expect((await fetch(`${baseUrl}/api/share/${shareId}/logo/sideways`)).status).toBe(404);
+  });
+
   it("enforces authentication on sensitive endpoints", async () => {
     const baseUrl = `http://localhost:${port}`;
     const res = await fetch(`${baseUrl}/api/shortcuts`, { method: "POST" });

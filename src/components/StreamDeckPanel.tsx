@@ -150,7 +150,7 @@ function ScoreboardPreview() {
           }}
           className="pointer-events-none"
         >
-          <Overlay skipConnect />
+          <Overlay skipConnect embedded />
         </div>
     </div>
   );

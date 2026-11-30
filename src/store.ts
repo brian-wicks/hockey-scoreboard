@@ -12,6 +12,11 @@ import { trackConnection, type ConnectionDiagnostics } from "./lib/connectionDia
 const normalizeBaseUrl = (url: string) => url.replace(/\/+$/, "");
 const BASE_URL = normalizeBaseUrl(getBaseUrl());
 
+/** The prefix for API requests: empty when the API is on this page's own site. */
+export function apiBaseUrl() {
+  return BASE_URL === window.location.origin ? "" : BASE_URL;
+}
+
 export interface Penalty {
   id: string;
   playerNumber: string;

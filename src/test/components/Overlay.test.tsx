@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import Overlay from "../../components/Overlay";
 import { useStore } from "../../store";
@@ -131,8 +131,11 @@ describe("Overlay Component", () => {
 
     rerender(<Overlay />);
 
-    // Should show GOAL! text
-    expect(await screen.findByText("GOAL!")).toBeInTheDocument();
+    // The GOAL band comes out of the scoring team's end, in their colour.
+    const band = await screen.findByTestId("goal-band");
+    expect(band).toHaveClass("goal-band-home");
+    expect(band).toHaveTextContent("GOAL");
+    expect(band).toHaveStyle({ backgroundColor: baseGameState.homeTeam.color });
   });
 
   it("renders penalties when present", () => {
@@ -187,5 +190,75 @@ describe("Overlay Component", () => {
     expect(shown()[0]).toHaveTextContent("Second intermission");
     // Clearing the goal never rewrites the operator's text.
     for (const [patch] of updateState.mock.calls) expect(patch).not.toHaveProperty("lowerThird");
+  });
+
+  it("hangs the logos over the ends and lines the shots bar up with the penalties", () => {
+    vi.mocked(useStore).mockReturnValue({
+      gameState: {
+        ...baseGameState,
+        homeTeam: { ...baseGameState.homeTeam, logo: "/home.png", color: "#1d4ed8" },
+        awayTeam: { ...baseGameState.awayTeam, logo: "", color: "#facc15" },
+      },
+      ensureInitialized: vi.fn(),
+      serverTimeOffsetMs: 0,
+    } as any);
+
+    const { container } = render(<Overlay />);
+
+    const homeLogo = screen.getByAltText("HOM");
+    expect(homeLogo).toHaveClass("overlay-logo", "overlay-logo-home");
+    // The away team has no logo, so there's no logo and no room left for one.
+    expect(container.querySelector(".overlay-logo-away")).toBeNull();
+
+    const shots = screen.getByText("Shots").parentElement!;
+    expect(shots.style.marginLeft).toBe("44px");
+    expect(shots.style.marginRight).toBe("0px");
+    expect(screen.getByTestId("home-penalties").style.marginLeft).toBe("44px");
+    expect(screen.getByTestId("away-penalties").style.marginRight).toBe("0px");
+
+    // Scores sit in the team colour, with text that stays readable on light colours.
+    expect(screen.getByTestId("home-score")).toHaveStyle({ backgroundColor: "#1d4ed8", color: "#ffffff" });
+    expect(screen.getByTestId("away-score")).toHaveStyle({ backgroundColor: "#facc15", color: "#000000" });
+  });
+
+  it("holds the old score under the GOAL band and rolls the new one in as it leaves", () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(useStore).mockReturnValue({ gameState: baseGameState, ensureInitialized: vi.fn(), serverTimeOffsetMs: 0 } as any);
+      const { rerender } = render(<Overlay />);
+      vi.mocked(useStore).mockReturnValue({
+        gameState: { ...baseGameState, awayTeam: { ...baseGameState.awayTeam, score: 4 } },
+        ensureInitialized: vi.fn(),
+        serverTimeOffsetMs: 0,
+      } as any);
+      rerender(<Overlay />);
+
+      expect(screen.getByTestId("goal-band")).toHaveClass("goal-band-away");
+      act(() => vi.advanceTimersByTime(2000));
+      expect(screen.getByTestId("away-score")).toHaveTextContent("3");
+
+      act(() => vi.advanceTimersByTime(600));
+      expect(screen.getByTestId("away-score")).toHaveTextContent("4");
+      expect(screen.getByText("4")).toHaveClass("score-roll");
+
+      act(() => vi.advanceTimersByTime(400));
+      expect(screen.queryByTestId("goal-band")).not.toBeInTheDocument();
+
+      // Once the roll has finished it's a plain number, so hiding and showing the
+      // overlay doesn't roll it again.
+      act(() => vi.advanceTimersByTime(400));
+      expect(screen.getByText("4")).not.toHaveClass("score-roll");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("fills its frame instead of the window when embedded in a preview", () => {
+    vi.mocked(useStore).mockReturnValue({ gameState: baseGameState, ensureInitialized: vi.fn(), serverTimeOffsetMs: 0 } as any);
+    const { container, rerender } = render(<Overlay />);
+    expect(container.firstChild).toHaveClass("w-screen", "h-screen");
+    rerender(<Overlay embedded />);
+    expect(container.firstChild).toHaveClass("w-full", "h-full");
+    expect(container.firstChild).not.toHaveClass("w-screen");
   });
 });
