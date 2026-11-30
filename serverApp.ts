@@ -1773,10 +1773,9 @@ export function createScoreboardServer(options: ScoreboardServerOptions = {}) {
     res.json({ success: true });
   });
 
-  // Catches anything thrown by a route/middleware above that wasn't already
-  // handled in a try/catch (those report via logError instead) and reports it
-  // to Sentry before falling through to Express's default error response.
-  Sentry.setupExpressErrorHandler(app);
+  // Anything a route throws without handling it (handled errors report through logError)
+  // goes to Sentry through its Express integration, which instrument.ts sets up before
+  // Express loads. Express's default error response follows.
 
   app.use(express.static(clientDir));
 

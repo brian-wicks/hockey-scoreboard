@@ -6,6 +6,5 @@
 export const init = () => {};
 export const captureException = () => {};
 export const captureMessage = () => {};
-export const setupExpressErrorHandler = () => {};
 export const httpIntegration = () => ({ name: "Http" });
 export const onUncaughtExceptionIntegration = () => ({ name: "OnUncaughtException" });

@@ -62,10 +62,27 @@ type Integration = Exclude<NonNullable<Sentry.NodeOptions["integrations"]>, (...
 export function filterOperatorBodies(defaults: Integration[]): Integration[] {
   return defaults.map((integration) =>
     integration.name === "Http"
-      ? Sentry.httpIntegration({ ignoreIncomingRequestBody: (url) => isOperatorApiPath(url) })
+      ? Sentry.httpIntegration({ ignoreRequestBody: (url) => isOperatorApiPath(url) })
       : integration,
   );
 }
+
+// Sentry 11 collects users' IP addresses, cookies and every request and response body unless
+// told not to. This keeps what the app was built around: no user details or cookies,
+// headers and query strings without anything that names a person or their address, and
+// incoming request bodies only, which filterOperatorBodies leaves out on the PIN routes.
+// scrubEvent still hides credentials on top of this.
+const PERSONAL_KEYS = ["forwarded", "-ip", "remote-", "via", "-user"];
+export const DATA_COLLECTION: NonNullable<Sentry.NodeOptions["dataCollection"]> = {
+  userInfo: false,
+  cookies: false,
+  httpHeaders: { request: { deny: PERSONAL_KEYS }, response: { deny: PERSONAL_KEYS } },
+  httpBodies: ["incomingRequest"],
+  urlQueryParams: { deny: PERSONAL_KEYS },
+  genAI: { inputs: false, outputs: false },
+  databaseQueryData: false,
+  graphQL: { document: false, variables: false },
+};
 
 if (process.env.SENTRY_DSN) {
   Sentry.init({
@@ -73,6 +90,7 @@ if (process.env.SENTRY_DSN) {
     environment: process.env.NODE_ENV || "development",
     beforeSend: scrubEvent,
     beforeBreadcrumb: scrubBreadcrumb,
+    dataCollection: DATA_COLLECTION,
     // Sentry's default OnUncaughtException integration reports the error and then
     // exits the process — appropriate for most apps, but this server holds every
     // connected user's live game state in memory, so one client's bad input taking

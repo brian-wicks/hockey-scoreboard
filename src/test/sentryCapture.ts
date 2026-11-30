@@ -42,8 +42,10 @@ export const captureFromPosts = async (
   });
   const app = express();
   app.use(express.json());
-  app.post("/api/*path", (_req, res) => {
-    Sentry.captureException(new Error("database fault"));
+  app.post("/api/*path", (req, res) => {
+    // A different error per route, or Sentry drops the second as a duplicate of the first.
+    const route = req.path.startsWith("/api/operator/") ? "operator" : "settings";
+    Sentry.captureException(new Error(`${route} database fault`));
     res.status(500).json({});
   });
   httpServer = createServer(app);

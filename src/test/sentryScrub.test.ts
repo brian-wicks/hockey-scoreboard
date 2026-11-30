@@ -114,10 +114,11 @@ describe("Sentry scrubbing", () => {
 
     const signedIn = { Authorization: "Bearer sdk-id-token", Cookie: "session=sdk-cookie-value" };
 
-    it("sends sign-in headers and cookies by default, which is what the masking guards against", async () => {
+    it("has the SDK filter sign-in values itself, with the masking as a second layer", async () => {
       const sent = await captureFromPosts(id, {}, signedIn);
-      expect(sent.join()).toContain("sdk-id-token");
-      expect(sent.join()).toContain("sdk-cookie-value");
+      expect(sent.join()).not.toContain("sdk-id-token");
+      expect(sent.join()).not.toContain("sdk-cookie-value");
+      expect(sent.join()).toContain("[Filtered]");
     });
 
     it("sends neither the ID token nor the cookie once scrubbed", async () => {
