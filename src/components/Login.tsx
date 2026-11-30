@@ -17,6 +17,7 @@ import OBSSetupGuide from "./control-panel/OBSSetupGuide";
 import controlPanelScreenshot from "../assets/screenshots/control-panel.png";
 import overlayScreenshot from "../assets/screenshots/overlay.png";
 import jumbotronScreenshot from "../assets/screenshots/jumbotron.jpg";
+import streamDeckScreenshot from "../assets/screenshots/stream-deck.png";
 
 function GoogleIcon({ className }: { className?: string }) {
   return (
@@ -54,9 +55,22 @@ function SignInButton({ onClick, className }: { onClick: () => void; className?:
 }
 
 const SCREENSHOTS = [
-  { src: controlPanelScreenshot, label: "Control Panel", alt: "The Control Panel, mid-game: score, shots, and clock for both teams" },
-  { src: overlayScreenshot, label: "Overlay", alt: "The broadcast overlay bar, meant to sit in an OBS browser source" },
-  { src: jumbotronScreenshot, label: "Jumbotron", alt: "The full-screen jumbotron display" },
+  {
+    src: controlPanelScreenshot,
+    label: "Control Panel",
+    alt: "The Control Panel mid-game, Newcastle Wildcats 3, Northumbria Kings 2, with the clock at 12:34 in the 2nd period",
+  },
+  {
+    src: overlayScreenshot,
+    label: "Overlay",
+    alt: "The stream overlay scoreboard with both team logos, shots and a Northumbria penalty",
+  },
+  { src: jumbotronScreenshot, label: "Jumbotron", alt: "The full-screen jumbotron showing the same game" },
+  {
+    src: streamDeckScreenshot,
+    label: "Stream Deck",
+    alt: "The Stream Deck page: a live scoreboard preview above a grid of buttons in each team's colour",
+  },
 ];
 
 const CAROUSEL_INTERVAL_MS = 4000;
@@ -149,10 +163,12 @@ const CAPABILITIES = [
   },
 ];
 
-const CHECKLIST = [
-  "Score, clock and penalties in one place",
-  "Overlay, jumbotron and share links update as you go",
-  "Offline desktop app for rinks with no usable wifi",
+const HIGHLIGHTS = [
+  "Stream overlay for OBS or vMix, with team logos, shots and penalty timers",
+  "Full-screen jumbotron view, plus a layout for rink LED controllers that capture a corner of the laptop screen",
+  "Stream Deck page with large buttons for goals, shots and penalties",
+  "Team library with rosters, and gamesheet PDFs filled in from the game log",
+  "Desktop app that works without internet, with other devices on the same wifi able to connect",
 ];
 
 export const Login: React.FC = () => {
@@ -166,14 +182,14 @@ export const Login: React.FC = () => {
           <Wordmark className="text-lg" />
           <div className="flex flex-col gap-6 md:my-auto">
             <h1 className="text-[2.5rem] leading-[1.1] tracking-[-0.01em] font-semibold text-balance">
-              Run your hockey scoreboard from one control panel
+              Scoreboard software for hockey streams and rinks
             </h1>
             <p className="max-w-md">
-              Enter goals, shots, penalties and clock changes as the game happens. Your stream overlay,
-              the rink jumbotron and any share links read from the same game, so they update as you go.
+              Keep score from a laptop, tablet or phone. The stream overlay, the rink jumbotron and anyone
+              with a share link see each goal, penalty and clock change as soon as you enter it.
             </p>
             <ul className="flex flex-col gap-3">
-              {CHECKLIST.map((item) => (
+              {HIGHLIGHTS.map((item) => (
                 <li key={item} className="flex items-start gap-3 text-sm">
                   <Check size={18} className="shrink-0" aria-hidden="true" />
                   {item}

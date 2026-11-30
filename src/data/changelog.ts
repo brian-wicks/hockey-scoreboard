@@ -15,14 +15,12 @@ export const changelogEntries: ChangelogEntry[] = [
     date: '2026-11-30',
     sections: {
       added: [
-        'Add a card style for the lower third, picked in the Lower third panel.',
+        'Add a card/ticker style for the lower third.',
       ],
       changed: [
-        'Redesign the overlay lower third as a strip along the bottom of the screen.',
-        'Long names and messages in the lower third shrink to fit the screen.',
-        'Redesign the overlay scoreboard, with scores in each team\'s colour and larger logos over the ends.',
-        'Replace the overlay goal animation with a band in the scoring team\'s colour.',
+        'Redesign the overlay scoreboard.',
         'Showing a goal no longer changes the text in the Lower third panel.',
+        'Update the landing page with new screenshots, including the Stream Deck page.',
       ],
       fixed: [
         'Fix penalty timers on the overlay jumping back for a moment.',
