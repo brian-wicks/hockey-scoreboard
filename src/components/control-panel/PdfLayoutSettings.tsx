@@ -1,10 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { GameEvent, TeamState, useStore } from "../../store";
-import { buildGamesheetPdfBytes, GamesheetPdfLayout, getDefaultGamesheetPdfLayout } from "../../utils/gamesheetPdf";
+import { buildGamesheetPdfBytes, GamesheetPdfLayout, getDefaultGamesheetPdfLayout, type SavedGamesheetPdfLayout } from "../../utils/gamesheetPdf";
 import { getSampleGamesheetInput } from "../../utils/gamesheetSampleData";
 import { ANCHOR_GROUPS } from "../../utils/gamesheetAnchors";
 import { TemplateUploadError, uploadGamesheetTemplate } from "../../lib/uploadGamesheetTemplate";
 import PdfLayoutCanvas from "./PdfLayoutCanvas";
+import {
+  applyNumberInput,
+  PAGE_FIELDS,
+  SECTION_ROWS,
+  setLayoutValue,
+  shownAlign,
+  shownNumber,
+  TEAM_NAMES_SECTION,
+  type LayoutField,
+} from "./pdfLayoutFields";
 import { Panel } from "./ui/primitives";
 
 const PDF_LAYOUT_STORAGE_KEY = "gamesheetPdfLayoutV1";
@@ -76,157 +86,185 @@ function AlignField({
 }
 
 
+/** One field from pdfLayoutFields.ts, bound to the layout. */
+function LayoutFieldInput({
+  field,
+  layout,
+  onChange,
+  small = true,
+}: {
+  field: LayoutField;
+  layout: GamesheetPdfLayout;
+  onChange: React.Dispatch<React.SetStateAction<GamesheetPdfLayout>>;
+  small?: boolean;
+}) {
+  if (field.kind === "align") {
+    return (
+      <AlignField
+        label={field.label}
+        small={small}
+        value={shownAlign(layout, field)}
+        onChange={(next) => onChange((p) => setLayoutValue(p, field.path, next))}
+      />
+    );
+  }
+  return (
+    <NumberField
+      label={field.label}
+      small={small}
+      step={field.step}
+      value={shownNumber(layout, field)}
+      onChange={(e) => {
+        const input = e.target.value;
+        onChange((p) => applyNumberInput(p, field, input));
+      }}
+    />
+  );
+}
+
 export function loadPdfLayout(): GamesheetPdfLayout {
   try {
     const raw = localStorage.getItem(PDF_LAYOUT_STORAGE_KEY);
     if (!raw) return getDefaultGamesheetPdfLayout();
-    const parsed = JSON.parse(raw) as Partial<GamesheetPdfLayout> & {
-      awayRoster?: any;
-      homeRoster?: any;
-      awayPenalties?: any;
-      homePenalties?: any;
-      awayGoals?: any;
-      homeGoals?: any;
-    };
+    const parsed = JSON.parse(raw) as SavedGamesheetPdfLayout;
     const merged = { ...getDefaultGamesheetPdfLayout(), ...parsed } as GamesheetPdfLayout;
 
     // Back-compat: legacy teamNames used homeY/awayY (from bottom).
-    const tnAny = parsed.teamNames as any;
-    if (tnAny && typeof tnAny.homeY === "number" && typeof tnAny.homeYFromTop !== "number") {
-      merged.teamNames = { ...merged.teamNames, homeYFromTop: 0, awayYFromTop: 0 } as any;
-      (merged.teamNames as any).homeY = tnAny.homeY;
+    const savedTeamNames = parsed.teamNames;
+    if (savedTeamNames && typeof savedTeamNames.homeY === "number" && typeof savedTeamNames.homeYFromTop !== "number") {
+      merged.teamNames = { ...merged.teamNames, homeYFromTop: 0, awayYFromTop: 0, homeY: savedTeamNames.homeY };
     }
-    if (tnAny && typeof tnAny.awayY === "number" && typeof tnAny.awayYFromTop !== "number") {
-      (merged.teamNames as any).awayY = tnAny.awayY;
+    if (savedTeamNames && typeof savedTeamNames.awayY === "number" && typeof savedTeamNames.awayYFromTop !== "number") {
+      merged.teamNames = { ...merged.teamNames, awayY: savedTeamNames.awayY };
     }
 
     // Back-compat: legacy shots used `y` (from bottom).
-    const hsAny = parsed.homeShots as any;
-    if (hsAny && typeof hsAny.y === "number" && typeof (hsAny.yFromTop ?? null) !== "number") {
-      (merged.homeShots as any).y = hsAny.y;
+    const savedHomeShots = parsed.homeShots;
+    if (savedHomeShots && typeof savedHomeShots.y === "number" && typeof (savedHomeShots.yFromTop ?? null) !== "number") {
+      merged.homeShots = { ...merged.homeShots, y: savedHomeShots.y };
     }
-    const asAny = parsed.awayShots as any;
-    if (asAny && typeof asAny.y === "number" && typeof (asAny.yFromTop ?? null) !== "number") {
-      (merged.awayShots as any).y = asAny.y;
+    const savedAwayShots = parsed.awayShots;
+    if (savedAwayShots && typeof savedAwayShots.y === "number" && typeof (savedAwayShots.yFromTop ?? null) !== "number") {
+      merged.awayShots = { ...merged.awayShots, y: savedAwayShots.y };
     }
 
     // Back-compat: older saved layouts used `awayRoster.x` / `homeRoster.x`.
-    const awayAny = parsed.awayRoster as any;
-    if (awayAny && typeof awayAny.x === "number" && typeof (awayAny.numX ?? merged.awayRoster.numX) !== "number") {
-      merged.awayRoster = { ...merged.awayRoster, numX: awayAny.x, nameX: awayAny.x + 20 };
+    const savedAwayRoster = parsed.awayRoster;
+    if (savedAwayRoster && typeof savedAwayRoster.x === "number" && typeof (savedAwayRoster.numX ?? merged.awayRoster.numX) !== "number") {
+      merged.awayRoster = { ...merged.awayRoster, numX: savedAwayRoster.x, nameX: savedAwayRoster.x + 20 };
     }
-    const homeAny = parsed.homeRoster as any;
-    if (homeAny && typeof homeAny.x === "number" && typeof (homeAny.numX ?? merged.homeRoster.numX) !== "number") {
-      merged.homeRoster = { ...merged.homeRoster, numX: homeAny.x, nameX: homeAny.x + 20 };
+    const savedHomeRoster = parsed.homeRoster;
+    if (savedHomeRoster && typeof savedHomeRoster.x === "number" && typeof (savedHomeRoster.numX ?? merged.homeRoster.numX) !== "number") {
+      merged.homeRoster = { ...merged.homeRoster, numX: savedHomeRoster.x, nameX: savedHomeRoster.x + 20 };
     }
 
     // Back-compat: if roster stat columns/aligns are missing, keep defaults.
     merged.awayRoster = { ...getDefaultGamesheetPdfLayout().awayRoster, ...merged.awayRoster };
     merged.homeRoster = { ...getDefaultGamesheetPdfLayout().homeRoster, ...merged.homeRoster };
-    merged.awayNmRoster = { ...getDefaultGamesheetPdfLayout().awayNmRoster, ...merged.awayNmRoster } as any;
-    merged.homeNmRoster = { ...getDefaultGamesheetPdfLayout().homeNmRoster, ...merged.homeNmRoster } as any;
+    merged.awayNmRoster = { ...getDefaultGamesheetPdfLayout().awayNmRoster, ...merged.awayNmRoster };
+    merged.homeNmRoster = { ...getDefaultGamesheetPdfLayout().homeNmRoster, ...merged.homeNmRoster };
 
     // Back-compat: older saved layouts used `awayPenalties.x` / `homePenalties.x`.
-    const awayPenAny = parsed.awayPenalties as any;
-    if (awayPenAny && typeof awayPenAny.x === "number" && !awayPenAny.cols) {
+    const savedAwayPenalties = parsed.awayPenalties;
+    if (savedAwayPenalties && typeof savedAwayPenalties.x === "number" && !savedAwayPenalties.cols) {
       merged.awayPenalties = {
         ...merged.awayPenalties,
-        yFromTop: awayPenAny.yFromTop ?? merged.awayPenalties.yFromTop,
-        lineHeight: awayPenAny.lineHeight ?? merged.awayPenalties.lineHeight,
-        size: awayPenAny.size ?? merged.awayPenalties.size,
-        maxLines: awayPenAny.maxLines ?? merged.awayPenalties.maxLines,
+        yFromTop: savedAwayPenalties.yFromTop ?? merged.awayPenalties.yFromTop,
+        lineHeight: savedAwayPenalties.lineHeight ?? merged.awayPenalties.lineHeight,
+        size: savedAwayPenalties.size ?? merged.awayPenalties.size,
+        maxLines: savedAwayPenalties.maxLines ?? merged.awayPenalties.maxLines,
         cols: {
           ...merged.awayPenalties.cols,
-          playerNumX: awayPenAny.x,
-          pimX: awayPenAny.x + 34,
-          offenceX: awayPenAny.x + 66,
-          givenX: awayPenAny.x + 210,
-          startX: awayPenAny.x + 278,
-          endX: awayPenAny.x + 330,
+          playerNumX: savedAwayPenalties.x,
+          pimX: savedAwayPenalties.x + 34,
+          offenceX: savedAwayPenalties.x + 66,
+          givenX: savedAwayPenalties.x + 210,
+          startX: savedAwayPenalties.x + 278,
+          endX: savedAwayPenalties.x + 330,
         },
       };
     }
-    const homePenAny = parsed.homePenalties as any;
-    if (homePenAny && typeof homePenAny.x === "number" && !homePenAny.cols) {
+    const savedHomePenalties = parsed.homePenalties;
+    if (savedHomePenalties && typeof savedHomePenalties.x === "number" && !savedHomePenalties.cols) {
       merged.homePenalties = {
         ...merged.homePenalties,
-        yFromTop: homePenAny.yFromTop ?? merged.homePenalties.yFromTop,
-        lineHeight: homePenAny.lineHeight ?? merged.homePenalties.lineHeight,
-        size: homePenAny.size ?? merged.homePenalties.size,
-        maxLines: homePenAny.maxLines ?? merged.homePenalties.maxLines,
+        yFromTop: savedHomePenalties.yFromTop ?? merged.homePenalties.yFromTop,
+        lineHeight: savedHomePenalties.lineHeight ?? merged.homePenalties.lineHeight,
+        size: savedHomePenalties.size ?? merged.homePenalties.size,
+        maxLines: savedHomePenalties.maxLines ?? merged.homePenalties.maxLines,
         cols: {
           ...merged.homePenalties.cols,
-          playerNumX: homePenAny.x,
-          pimX: homePenAny.x + 34,
-          offenceX: homePenAny.x + 66,
-          givenX: homePenAny.x + 210,
-          startX: homePenAny.x + 278,
-          endX: homePenAny.x + 330,
+          playerNumX: savedHomePenalties.x,
+          pimX: savedHomePenalties.x + 34,
+          offenceX: savedHomePenalties.x + 66,
+          givenX: savedHomePenalties.x + 210,
+          startX: savedHomePenalties.x + 278,
+          endX: savedHomePenalties.x + 330,
         },
       };
     }
 
     // Back-compat: older saved layouts used `awayGoals.x` / `homeGoals.x` and a single `align`.
-    const awayGoalsAny = parsed.awayGoals as any;
-    if (awayGoalsAny && typeof awayGoalsAny.x === "number" && !awayGoalsAny.cols) {
+    const savedAwayGoals = parsed.awayGoals;
+    if (savedAwayGoals && typeof savedAwayGoals.x === "number" && !savedAwayGoals.cols) {
       merged.awayGoals = {
         ...merged.awayGoals,
-        yFromTop: awayGoalsAny.yFromTop ?? merged.awayGoals.yFromTop,
-        lineHeight: awayGoalsAny.lineHeight ?? merged.awayGoals.lineHeight,
-        size: awayGoalsAny.size ?? merged.awayGoals.size,
-        maxLines: awayGoalsAny.maxLines ?? merged.awayGoals.maxLines,
+        yFromTop: savedAwayGoals.yFromTop ?? merged.awayGoals.yFromTop,
+        lineHeight: savedAwayGoals.lineHeight ?? merged.awayGoals.lineHeight,
+        size: savedAwayGoals.size ?? merged.awayGoals.size,
+        maxLines: savedAwayGoals.maxLines ?? merged.awayGoals.maxLines,
         cols: merged.awayGoals.cols,
         aligns: {
           ...merged.awayGoals.aligns,
-          time: awayGoalsAny.align ?? merged.awayGoals.aligns.time,
-          scorer: awayGoalsAny.align ?? merged.awayGoals.aligns.scorer,
-          assist1: awayGoalsAny.align ?? merged.awayGoals.aligns.assist1,
-          assist2: awayGoalsAny.align ?? merged.awayGoals.aligns.assist2,
+          time: savedAwayGoals.align ?? merged.awayGoals.aligns.time,
+          scorer: savedAwayGoals.align ?? merged.awayGoals.aligns.scorer,
+          assist1: savedAwayGoals.align ?? merged.awayGoals.aligns.assist1,
+          assist2: savedAwayGoals.align ?? merged.awayGoals.aligns.assist2,
         },
-      } as any;
-      (merged.awayGoals as any).x = awayGoalsAny.x;
+        x: savedAwayGoals.x,
+      };
     }
-    const homeGoalsAny = parsed.homeGoals as any;
-    if (homeGoalsAny && typeof homeGoalsAny.x === "number" && !homeGoalsAny.cols) {
+    const savedHomeGoals = parsed.homeGoals;
+    if (savedHomeGoals && typeof savedHomeGoals.x === "number" && !savedHomeGoals.cols) {
       merged.homeGoals = {
         ...merged.homeGoals,
-        yFromTop: homeGoalsAny.yFromTop ?? merged.homeGoals.yFromTop,
-        lineHeight: homeGoalsAny.lineHeight ?? merged.homeGoals.lineHeight,
-        size: homeGoalsAny.size ?? merged.homeGoals.size,
-        maxLines: homeGoalsAny.maxLines ?? merged.homeGoals.maxLines,
+        yFromTop: savedHomeGoals.yFromTop ?? merged.homeGoals.yFromTop,
+        lineHeight: savedHomeGoals.lineHeight ?? merged.homeGoals.lineHeight,
+        size: savedHomeGoals.size ?? merged.homeGoals.size,
+        maxLines: savedHomeGoals.maxLines ?? merged.homeGoals.maxLines,
         cols: merged.homeGoals.cols,
         aligns: {
           ...merged.homeGoals.aligns,
-          time: homeGoalsAny.align ?? merged.homeGoals.aligns.time,
-          scorer: homeGoalsAny.align ?? merged.homeGoals.aligns.scorer,
-          assist1: homeGoalsAny.align ?? merged.homeGoals.aligns.assist1,
-          assist2: homeGoalsAny.align ?? merged.homeGoals.aligns.assist2,
+          time: savedHomeGoals.align ?? merged.homeGoals.aligns.time,
+          scorer: savedHomeGoals.align ?? merged.homeGoals.aligns.scorer,
+          assist1: savedHomeGoals.align ?? merged.homeGoals.aligns.assist1,
+          assist2: savedHomeGoals.align ?? merged.homeGoals.aligns.assist2,
         },
-      } as any;
-      (merged.homeGoals as any).x = homeGoalsAny.x;
+        x: savedHomeGoals.x,
+      };
     }
 
-    const awayNmAny = parsed.awayNmRoster as any;
-    if (awayNmAny && typeof awayNmAny.x === "number" && !awayNmAny.cols) {
+    const savedAwayNmRoster = parsed.awayNmRoster;
+    if (savedAwayNmRoster && typeof savedAwayNmRoster.x === "number" && !savedAwayNmRoster.cols) {
       merged.awayNmRoster = {
         ...merged.awayNmRoster,
-        yFromTop: awayNmAny.yFromTop ?? merged.awayNmRoster.yFromTop,
-        lineHeight: awayNmAny.lineHeight ?? merged.awayNmRoster.lineHeight,
-        size: awayNmAny.size ?? merged.awayNmRoster.size,
-        maxLines: awayNmAny.maxLines ?? merged.awayNmRoster.maxLines,
-        cols: { ...merged.awayNmRoster.cols, numX: awayNmAny.x, nameX: awayNmAny.x + 20 },
-      } as any;
+        yFromTop: savedAwayNmRoster.yFromTop ?? merged.awayNmRoster.yFromTop,
+        lineHeight: savedAwayNmRoster.lineHeight ?? merged.awayNmRoster.lineHeight,
+        size: savedAwayNmRoster.size ?? merged.awayNmRoster.size,
+        maxLines: savedAwayNmRoster.maxLines ?? merged.awayNmRoster.maxLines,
+        cols: { ...merged.awayNmRoster.cols, numX: savedAwayNmRoster.x, nameX: savedAwayNmRoster.x + 20 },
+      };
     }
-    const homeNmAny = parsed.homeNmRoster as any;
-    if (homeNmAny && typeof homeNmAny.x === "number" && !homeNmAny.cols) {
+    const savedHomeNmRoster = parsed.homeNmRoster;
+    if (savedHomeNmRoster && typeof savedHomeNmRoster.x === "number" && !savedHomeNmRoster.cols) {
       merged.homeNmRoster = {
         ...merged.homeNmRoster,
-        yFromTop: homeNmAny.yFromTop ?? merged.homeNmRoster.yFromTop,
-        lineHeight: homeNmAny.lineHeight ?? merged.homeNmRoster.lineHeight,
-        size: homeNmAny.size ?? merged.homeNmRoster.size,
-        maxLines: homeNmAny.maxLines ?? merged.homeNmRoster.maxLines,
-        cols: { ...merged.homeNmRoster.cols, numX: homeNmAny.x, nameX: homeNmAny.x + 20 },
-      } as any;
+        yFromTop: savedHomeNmRoster.yFromTop ?? merged.homeNmRoster.yFromTop,
+        lineHeight: savedHomeNmRoster.lineHeight ?? merged.homeNmRoster.lineHeight,
+        size: savedHomeNmRoster.size ?? merged.homeNmRoster.size,
+        maxLines: savedHomeNmRoster.maxLines ?? merged.homeNmRoster.maxLines,
+        cols: { ...merged.homeNmRoster.cols, numX: savedHomeNmRoster.x, nameX: savedHomeNmRoster.x + 20 },
+      };
     }
 
     return merged;
@@ -628,954 +666,34 @@ export default function PdfLayoutSettings({ homeTeam, awayTeam, eventLog }: PdfL
           <div className="mt-3">
 
           <div className="grid grid-cols-1 min-[760px]:grid-cols-3 gap-3">
-            <NumberField label="Scale" small={false} step="0.01" value={pdfLayout.scale} onChange={(e) => setPdfLayout((p) => ({ ...p, scale: Number(e.target.value) || 1 }))} />
-            <NumberField label="Offset X" small={false} step="1" value={pdfLayout.offsetX} onChange={(e) => setPdfLayout((p) => ({ ...p, offsetX: Number(e.target.value) || 0 }))} />
-            <NumberField label="Offset Y" small={false} step="1" value={pdfLayout.offsetY} onChange={(e) => setPdfLayout((p) => ({ ...p, offsetY: Number(e.target.value) || 0 }))} />
+            {PAGE_FIELDS.map((field) => (
+              <LayoutFieldInput key={field.path} field={field} layout={pdfLayout} onChange={setPdfLayout} small={false} />
+            ))}
           </div>
 
           <div className="mt-4 border border-line rounded-sm p-3">
-            <div className="text-xs font-semibold text-ink mb-2">Team names</div>
+            <div className="text-xs font-semibold text-ink mb-2">{TEAM_NAMES_SECTION.title}</div>
             <div className="grid grid-cols-1 min-[760px]:grid-cols-3 gap-3">
-              <NumberField label="Home X" small={true} step="1" value={pdfLayout.teamNames.homeX} onChange={(e) =>
-                    setPdfLayout((p) => ({ ...p, teamNames: { ...p.teamNames, homeX: Number(e.target.value) || p.teamNames.homeX } }))
-                  } />
-              <NumberField label="Home Y from top" small={true} value={pdfLayout.teamNames.homeYFromTop} onChange={(e) =>
-                    setPdfLayout((p) => ({
-                      ...p,
-                      teamNames: { ...p.teamNames, homeYFromTop: Number(e.target.value) || p.teamNames.homeYFromTop },
-                    }))
-                  } />
-              <NumberField label="Name font size" small={true} step="0.5" value={pdfLayout.teamNames.size} onChange={(e) =>
-                    setPdfLayout((p) => ({ ...p, teamNames: { ...p.teamNames, size: Number(e.target.value) || p.teamNames.size } }))
-                  } />
-              <AlignField label="Alignment" small={true} value={pdfLayout.teamNames.align ?? "left"} onChange={(next) => setPdfLayout((p) => ({ ...p, teamNames: { ...p.teamNames, align: next } }))} />
-              <NumberField label="Away X" small={true} step="1" value={pdfLayout.teamNames.awayX} onChange={(e) =>
-                    setPdfLayout((p) => ({ ...p, teamNames: { ...p.teamNames, awayX: Number(e.target.value) || p.teamNames.awayX } }))
-                  } />
-              <NumberField label="Away Y from top" small={true} value={pdfLayout.teamNames.awayYFromTop} onChange={(e) =>
-                    setPdfLayout((p) => ({
-                      ...p,
-                      teamNames: { ...p.teamNames, awayYFromTop: Number(e.target.value) || p.teamNames.awayYFromTop },
-                    }))
-                  } />
+              {TEAM_NAMES_SECTION.fields.map((field) => (
+                <LayoutFieldInput key={field.path} field={field} layout={pdfLayout} onChange={setPdfLayout} />
+              ))}
             </div>
           </div>
 
-          <div className="mt-4 grid grid-cols-1 min-[760px]:grid-cols-2 gap-4">
-            <div className="border border-line rounded-sm p-3">
-              <div className="text-xs font-semibold text-ink mb-2">Away roster</div>
-              <div className="grid grid-cols-2 gap-2">
-                <NumberField label="# X" small={true} value={pdfLayout.awayRoster.numX} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, awayRoster: { ...p.awayRoster, numX: Number(e.target.value) || 0 } }))
-                    } />
-                <NumberField label="Name X" small={true} value={pdfLayout.awayRoster.nameX} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, awayRoster: { ...p.awayRoster, nameX: Number(e.target.value) || 0 } }))
-                    } />
-                <NumberField label="G X" small={true} value={pdfLayout.awayRoster.goalsX} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, awayRoster: { ...p.awayRoster, goalsX: Number(e.target.value) || 0 } }))
-                    } />
-                <NumberField label="A X" small={true} value={pdfLayout.awayRoster.assistsX} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, awayRoster: { ...p.awayRoster, assistsX: Number(e.target.value) || 0 } }))
-                    } />
-                <NumberField label="PIM X" small={true} value={pdfLayout.awayRoster.pimX} onChange={(e) => setPdfLayout((p) => ({ ...p, awayRoster: { ...p.awayRoster, pimX: Number(e.target.value) || 0 } }))} />
-                <NumberField label="Y from top" small={true} value={pdfLayout.awayRoster.yFromTop} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, awayRoster: { ...p.awayRoster, yFromTop: Number(e.target.value) || 0 } }))
-                    } />
-                <NumberField label="Line height" small={true} step="0.5" value={pdfLayout.awayRoster.lineHeight} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayRoster: { ...p.awayRoster, lineHeight: Number(e.target.value) || p.awayRoster.lineHeight },
-                      }))
-                    } />
-                <NumberField label="Font size" small={true} step="0.5" value={pdfLayout.awayRoster.size} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, awayRoster: { ...p.awayRoster, size: Number(e.target.value) || p.awayRoster.size } }))
-                    } />
-                <NumberField label="Max lines" small={true} value={pdfLayout.awayRoster.maxLines} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayRoster: { ...p.awayRoster, maxLines: Math.max(1, Number(e.target.value) || p.awayRoster.maxLines) },
-                      }))
-                    } />
-                <AlignField label="# align" small={true} value={pdfLayout.awayRoster.numAlign ?? "left"} onChange={(next) => setPdfLayout((p) => ({ ...p, awayRoster: { ...p.awayRoster, numAlign: next } }))} />
-                <AlignField label="Name align" small={true} value={pdfLayout.awayRoster.nameAlign ?? "left"} onChange={(next) => setPdfLayout((p) => ({ ...p, awayRoster: { ...p.awayRoster, nameAlign: next } }))} />
-                <AlignField label="G align" small={true} value={pdfLayout.awayRoster.goalsAlign ?? "left"} onChange={(next) => setPdfLayout((p) => ({ ...p, awayRoster: { ...p.awayRoster, goalsAlign: next } }))} />
-                <AlignField label="A align" small={true} value={pdfLayout.awayRoster.assistsAlign ?? "left"} onChange={(next) => setPdfLayout((p) => ({ ...p, awayRoster: { ...p.awayRoster, assistsAlign: next } }))} />
-                <AlignField label="PIM align" small={true} value={pdfLayout.awayRoster.pimAlign ?? "left"} onChange={(next) => setPdfLayout((p) => ({ ...p, awayRoster: { ...p.awayRoster, pimAlign: next } }))} />
-              </div>
+          {SECTION_ROWS.map((row) => (
+            <div key={row[0].title} className="mt-4 grid grid-cols-1 min-[760px]:grid-cols-2 gap-4">
+              {row.map((section) => (
+                <div key={section.title} className="border border-line rounded-sm p-3">
+                  <div className="text-xs font-semibold text-ink mb-2">{section.title}</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {section.fields.map((field) => (
+                      <LayoutFieldInput key={field.path} field={field} layout={pdfLayout} onChange={setPdfLayout} />
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
-
-            <div className="border border-line rounded-sm p-3">
-              <div className="text-xs font-semibold text-ink mb-2">Home roster</div>
-              <div className="grid grid-cols-2 gap-2">
-                <NumberField label="# X" small={true} value={pdfLayout.homeRoster.numX} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, homeRoster: { ...p.homeRoster, numX: Number(e.target.value) || 0 } }))
-                    } />
-                <NumberField label="Name X" small={true} value={pdfLayout.homeRoster.nameX} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, homeRoster: { ...p.homeRoster, nameX: Number(e.target.value) || 0 } }))
-                    } />
-                <NumberField label="G X" small={true} value={pdfLayout.homeRoster.goalsX} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, homeRoster: { ...p.homeRoster, goalsX: Number(e.target.value) || 0 } }))
-                    } />
-                <NumberField label="A X" small={true} value={pdfLayout.homeRoster.assistsX} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, homeRoster: { ...p.homeRoster, assistsX: Number(e.target.value) || 0 } }))
-                    } />
-                <NumberField label="PIM X" small={true} value={pdfLayout.homeRoster.pimX} onChange={(e) => setPdfLayout((p) => ({ ...p, homeRoster: { ...p.homeRoster, pimX: Number(e.target.value) || 0 } }))} />
-                <NumberField label="Y from top" small={true} value={pdfLayout.homeRoster.yFromTop} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, homeRoster: { ...p.homeRoster, yFromTop: Number(e.target.value) || 0 } }))
-                    } />
-                <NumberField label="Line height" small={true} step="0.5" value={pdfLayout.homeRoster.lineHeight} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homeRoster: { ...p.homeRoster, lineHeight: Number(e.target.value) || p.homeRoster.lineHeight },
-                      }))
-                    } />
-                <NumberField label="Font size" small={true} step="0.5" value={pdfLayout.homeRoster.size} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, homeRoster: { ...p.homeRoster, size: Number(e.target.value) || p.homeRoster.size } }))
-                    } />
-                <NumberField label="Max lines" small={true} value={pdfLayout.homeRoster.maxLines} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homeRoster: { ...p.homeRoster, maxLines: Math.max(1, Number(e.target.value) || p.homeRoster.maxLines) },
-                      }))
-                    } />
-                <AlignField label="# align" small={true} value={pdfLayout.homeRoster.numAlign ?? "left"} onChange={(next) => setPdfLayout((p) => ({ ...p, homeRoster: { ...p.homeRoster, numAlign: next } }))} />
-                <AlignField label="Name align" small={true} value={pdfLayout.homeRoster.nameAlign ?? "left"} onChange={(next) => setPdfLayout((p) => ({ ...p, homeRoster: { ...p.homeRoster, nameAlign: next } }))} />
-                <AlignField label="G align" small={true} value={pdfLayout.homeRoster.goalsAlign ?? "left"} onChange={(next) => setPdfLayout((p) => ({ ...p, homeRoster: { ...p.homeRoster, goalsAlign: next } }))} />
-                <AlignField label="A align" small={true} value={pdfLayout.homeRoster.assistsAlign ?? "left"} onChange={(next) => setPdfLayout((p) => ({ ...p, homeRoster: { ...p.homeRoster, assistsAlign: next } }))} />
-                <AlignField label="PIM align" small={true} value={pdfLayout.homeRoster.pimAlign ?? "left"} onChange={(next) => setPdfLayout((p) => ({ ...p, homeRoster: { ...p.homeRoster, pimAlign: next } }))} />
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-4 grid grid-cols-1 min-[760px]:grid-cols-2 gap-4">
-            <div className="border border-line rounded-sm p-3">
-              <div className="text-xs font-semibold text-ink mb-2">Away goals</div>
-              <div className="grid grid-cols-2 gap-2">
-                <NumberField label="X" small={true} value={pdfLayout.awayGoals.cols.timeX} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, awayGoals: { ...p.awayGoals, cols: { ...p.awayGoals.cols, timeX: Number(e.target.value) || 0 } } }))
-                    } />
-                <NumberField label="Scorer # X" small={true} value={pdfLayout.awayGoals.cols.scorerX} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, awayGoals: { ...p.awayGoals, cols: { ...p.awayGoals.cols, scorerX: Number(e.target.value) || 0 } } }))
-                    } />
-                <NumberField label="Assist 1 X" small={true} value={pdfLayout.awayGoals.cols.assist1X} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, awayGoals: { ...p.awayGoals, cols: { ...p.awayGoals.cols, assist1X: Number(e.target.value) || 0 } } }))
-                    } />
-                <NumberField label="Assist 2 X" small={true} value={pdfLayout.awayGoals.cols.assist2X} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, awayGoals: { ...p.awayGoals, cols: { ...p.awayGoals.cols, assist2X: Number(e.target.value) || 0 } } }))
-                    } />
-                <NumberField label="Y from top" small={true} value={pdfLayout.awayGoals.yFromTop} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, awayGoals: { ...p.awayGoals, yFromTop: Number(e.target.value) || 0 } }))
-                    } />
-                <NumberField label="Line height" small={true} step="0.5" value={pdfLayout.awayGoals.lineHeight} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, awayGoals: { ...p.awayGoals, lineHeight: Number(e.target.value) || p.awayGoals.lineHeight } }))
-                    } />
-                <NumberField label="Font size" small={true} step="0.5" value={pdfLayout.awayGoals.size} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, awayGoals: { ...p.awayGoals, size: Number(e.target.value) || p.awayGoals.size } }))
-                    } />
-                <NumberField label="Max lines" small={true} value={pdfLayout.awayGoals.maxLines} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayGoals: { ...p.awayGoals, maxLines: Math.max(1, Number(e.target.value) || p.awayGoals.maxLines) },
-                      }))
-                    } />
-                <AlignField label="Time align" small={true} value={pdfLayout.awayGoals.aligns.time} onChange={(next) => setPdfLayout((p) => ({ ...p, awayGoals: { ...p.awayGoals, aligns: { ...p.awayGoals.aligns, time: next } } }))} />
-                <AlignField label="Scorer align" small={true} value={pdfLayout.awayGoals.aligns.scorer} onChange={(next) => setPdfLayout((p) => ({ ...p, awayGoals: { ...p.awayGoals, aligns: { ...p.awayGoals.aligns, scorer: next } } }))} />
-                <AlignField label="A1 align" small={true} value={pdfLayout.awayGoals.aligns.assist1} onChange={(next) => setPdfLayout((p) => ({ ...p, awayGoals: { ...p.awayGoals, aligns: { ...p.awayGoals.aligns, assist1: next } } }))} />
-                <AlignField label="A2 align" small={true} value={pdfLayout.awayGoals.aligns.assist2} onChange={(next) => setPdfLayout((p) => ({ ...p, awayGoals: { ...p.awayGoals, aligns: { ...p.awayGoals.aligns, assist2: next } } }))} />
-              </div>
-            </div>
-
-            <div className="border border-line rounded-sm p-3">
-              <div className="text-xs font-semibold text-ink mb-2">Home goals</div>
-              <div className="grid grid-cols-2 gap-2">
-                <NumberField label="X" small={true} value={pdfLayout.homeGoals.cols.timeX} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, homeGoals: { ...p.homeGoals, cols: { ...p.homeGoals.cols, timeX: Number(e.target.value) || 0 } } }))
-                    } />
-                <NumberField label="Scorer # X" small={true} value={pdfLayout.homeGoals.cols.scorerX} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, homeGoals: { ...p.homeGoals, cols: { ...p.homeGoals.cols, scorerX: Number(e.target.value) || 0 } } }))
-                    } />
-                <NumberField label="Assist 1 X" small={true} value={pdfLayout.homeGoals.cols.assist1X} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, homeGoals: { ...p.homeGoals, cols: { ...p.homeGoals.cols, assist1X: Number(e.target.value) || 0 } } }))
-                    } />
-                <NumberField label="Assist 2 X" small={true} value={pdfLayout.homeGoals.cols.assist2X} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, homeGoals: { ...p.homeGoals, cols: { ...p.homeGoals.cols, assist2X: Number(e.target.value) || 0 } } }))
-                    } />
-                <NumberField label="Y from top" small={true} value={pdfLayout.homeGoals.yFromTop} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, homeGoals: { ...p.homeGoals, yFromTop: Number(e.target.value) || 0 } }))
-                    } />
-                <NumberField label="Line height" small={true} step="0.5" value={pdfLayout.homeGoals.lineHeight} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, homeGoals: { ...p.homeGoals, lineHeight: Number(e.target.value) || p.homeGoals.lineHeight } }))
-                    } />
-                <NumberField label="Font size" small={true} step="0.5" value={pdfLayout.homeGoals.size} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, homeGoals: { ...p.homeGoals, size: Number(e.target.value) || p.homeGoals.size } }))
-                    } />
-                <NumberField label="Max lines" small={true} value={pdfLayout.homeGoals.maxLines} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homeGoals: { ...p.homeGoals, maxLines: Math.max(1, Number(e.target.value) || p.homeGoals.maxLines) },
-                      }))
-                    } />
-                <AlignField label="Time align" small={true} value={pdfLayout.homeGoals.aligns.time} onChange={(next) => setPdfLayout((p) => ({ ...p, homeGoals: { ...p.homeGoals, aligns: { ...p.homeGoals.aligns, time: next } } }))} />
-                <AlignField label="Scorer align" small={true} value={pdfLayout.homeGoals.aligns.scorer} onChange={(next) => setPdfLayout((p) => ({ ...p, homeGoals: { ...p.homeGoals, aligns: { ...p.homeGoals.aligns, scorer: next } } }))} />
-                <AlignField label="A1 align" small={true} value={pdfLayout.homeGoals.aligns.assist1} onChange={(next) => setPdfLayout((p) => ({ ...p, homeGoals: { ...p.homeGoals, aligns: { ...p.homeGoals.aligns, assist1: next } } }))} />
-                <AlignField label="A2 align" small={true} value={pdfLayout.homeGoals.aligns.assist2} onChange={(next) => setPdfLayout((p) => ({ ...p, homeGoals: { ...p.homeGoals, aligns: { ...p.homeGoals.aligns, assist2: next } } }))} />
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-4 grid grid-cols-1 min-[760px]:grid-cols-2 gap-4">
-            <div className="border border-line rounded-sm p-3">
-              <div className="text-xs font-semibold text-ink mb-2">Away penalties</div>
-              <div className="grid grid-cols-2 gap-2">
-                <NumberField label="Player # X" small={true} value={pdfLayout.awayPenalties.cols.playerNumX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPenalties: {
-                          ...p.awayPenalties,
-                          cols: { ...p.awayPenalties.cols, playerNumX: Number(e.target.value) || 0 },
-                        },
-                      }))
-                    } />
-                <NumberField label="PIM X" small={true} value={pdfLayout.awayPenalties.cols.pimX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPenalties: { ...p.awayPenalties, cols: { ...p.awayPenalties.cols, pimX: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="Offence X" small={true} value={pdfLayout.awayPenalties.cols.offenceX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPenalties: {
-                          ...p.awayPenalties,
-                          cols: { ...p.awayPenalties.cols, offenceX: Number(e.target.value) || 0 },
-                        },
-                      }))
-                    } />
-                <NumberField label="Given X" small={true} value={pdfLayout.awayPenalties.cols.givenX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPenalties: { ...p.awayPenalties, cols: { ...p.awayPenalties.cols, givenX: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="Start X" small={true} value={pdfLayout.awayPenalties.cols.startX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPenalties: { ...p.awayPenalties, cols: { ...p.awayPenalties.cols, startX: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="End X" small={true} value={pdfLayout.awayPenalties.cols.endX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPenalties: { ...p.awayPenalties, cols: { ...p.awayPenalties.cols, endX: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <AlignField label="Player # align" small={true} value={pdfLayout.awayPenalties.aligns?.playerNum ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPenalties: { ...p.awayPenalties, aligns: { ...(p.awayPenalties as any).aligns, playerNum: next } },
-                      }))
-                    } />
-                <AlignField label="PIM align" small={true} value={pdfLayout.awayPenalties.aligns?.pim ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPenalties: { ...p.awayPenalties, aligns: { ...(p.awayPenalties as any).aligns, pim: next } },
-                      }))
-                    } />
-                <AlignField label="Offence align" small={true} value={pdfLayout.awayPenalties.aligns?.offence ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPenalties: { ...p.awayPenalties, aligns: { ...(p.awayPenalties as any).aligns, offence: next } },
-                      }))
-                    } />
-                <AlignField label="Given align" small={true} value={pdfLayout.awayPenalties.aligns?.given ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPenalties: { ...p.awayPenalties, aligns: { ...(p.awayPenalties as any).aligns, given: next } },
-                      }))
-                    } />
-                <AlignField label="Start align" small={true} value={pdfLayout.awayPenalties.aligns?.start ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPenalties: { ...p.awayPenalties, aligns: { ...(p.awayPenalties as any).aligns, start: next } },
-                      }))
-                    } />
-                <AlignField label="End align" small={true} value={pdfLayout.awayPenalties.aligns?.end ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPenalties: { ...p.awayPenalties, aligns: { ...(p.awayPenalties as any).aligns, end: next } },
-                      }))
-                    } />
-                <NumberField label="Y from top" small={true} value={pdfLayout.awayPenalties.yFromTop} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPenalties: { ...p.awayPenalties, yFromTop: Number(e.target.value) || 0 },
-                      }))
-                    } />
-                <NumberField label="Line height" small={true} step="0.5" value={pdfLayout.awayPenalties.lineHeight} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPenalties: { ...p.awayPenalties, lineHeight: Number(e.target.value) || p.awayPenalties.lineHeight },
-                      }))
-                    } />
-                <NumberField label="Font size" small={true} step="0.5" value={pdfLayout.awayPenalties.size} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPenalties: { ...p.awayPenalties, size: Number(e.target.value) || p.awayPenalties.size },
-                      }))
-                    } />
-                <NumberField label="Max lines" small={true} value={pdfLayout.awayPenalties.maxLines} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPenalties: { ...p.awayPenalties, maxLines: Math.max(1, Number(e.target.value) || p.awayPenalties.maxLines) },
-                      }))
-                    } />
-              </div>
-            </div>
-
-            <div className="border border-line rounded-sm p-3">
-              <div className="text-xs font-semibold text-ink mb-2">Home penalties</div>
-              <div className="grid grid-cols-2 gap-2">
-                <NumberField label="Player # X" small={true} value={pdfLayout.homePenalties.cols.playerNumX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePenalties: {
-                          ...p.homePenalties,
-                          cols: { ...p.homePenalties.cols, playerNumX: Number(e.target.value) || 0 },
-                        },
-                      }))
-                    } />
-                <NumberField label="PIM X" small={true} value={pdfLayout.homePenalties.cols.pimX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePenalties: { ...p.homePenalties, cols: { ...p.homePenalties.cols, pimX: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="Offence X" small={true} value={pdfLayout.homePenalties.cols.offenceX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePenalties: {
-                          ...p.homePenalties,
-                          cols: { ...p.homePenalties.cols, offenceX: Number(e.target.value) || 0 },
-                        },
-                      }))
-                    } />
-                <NumberField label="Given X" small={true} value={pdfLayout.homePenalties.cols.givenX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePenalties: { ...p.homePenalties, cols: { ...p.homePenalties.cols, givenX: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="Start X" small={true} value={pdfLayout.homePenalties.cols.startX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePenalties: { ...p.homePenalties, cols: { ...p.homePenalties.cols, startX: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="End X" small={true} value={pdfLayout.homePenalties.cols.endX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePenalties: { ...p.homePenalties, cols: { ...p.homePenalties.cols, endX: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <AlignField label="Player # align" small={true} value={pdfLayout.homePenalties.aligns?.playerNum ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePenalties: { ...p.homePenalties, aligns: { ...(p.homePenalties as any).aligns, playerNum: next } },
-                      }))
-                    } />
-                <AlignField label="PIM align" small={true} value={pdfLayout.homePenalties.aligns?.pim ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePenalties: { ...p.homePenalties, aligns: { ...(p.homePenalties as any).aligns, pim: next } },
-                      }))
-                    } />
-                <AlignField label="Offence align" small={true} value={pdfLayout.homePenalties.aligns?.offence ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePenalties: { ...p.homePenalties, aligns: { ...(p.homePenalties as any).aligns, offence: next } },
-                      }))
-                    } />
-                <AlignField label="Given align" small={true} value={pdfLayout.homePenalties.aligns?.given ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePenalties: { ...p.homePenalties, aligns: { ...(p.homePenalties as any).aligns, given: next } },
-                      }))
-                    } />
-                <AlignField label="Start align" small={true} value={pdfLayout.homePenalties.aligns?.start ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePenalties: { ...p.homePenalties, aligns: { ...(p.homePenalties as any).aligns, start: next } },
-                      }))
-                    } />
-                <AlignField label="End align" small={true} value={pdfLayout.homePenalties.aligns?.end ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePenalties: { ...p.homePenalties, aligns: { ...(p.homePenalties as any).aligns, end: next } },
-                      }))
-                    } />
-                <NumberField label="Y from top" small={true} value={pdfLayout.homePenalties.yFromTop} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePenalties: { ...p.homePenalties, yFromTop: Number(e.target.value) || 0 },
-                      }))
-                    } />
-                <NumberField label="Line height" small={true} step="0.5" value={pdfLayout.homePenalties.lineHeight} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePenalties: { ...p.homePenalties, lineHeight: Number(e.target.value) || p.homePenalties.lineHeight },
-                      }))
-                    } />
-                <NumberField label="Font size" small={true} step="0.5" value={pdfLayout.homePenalties.size} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePenalties: { ...p.homePenalties, size: Number(e.target.value) || p.homePenalties.size },
-                      }))
-                    } />
-                <NumberField label="Max lines" small={true} value={pdfLayout.homePenalties.maxLines} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePenalties: { ...p.homePenalties, maxLines: Math.max(1, Number(e.target.value) || p.homePenalties.maxLines) },
-                      }))
-                    } />
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-4 grid grid-cols-1 min-[760px]:grid-cols-2 gap-4">
-            <div className="border border-line rounded-sm p-3">
-              <div className="text-xs font-semibold text-ink mb-2">Shots on goal</div>
-              <div className="grid grid-cols-2 gap-2">
-                <NumberField label="Home X" small={true} step="1" value={pdfLayout.homeShots.x} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, homeShots: { ...p.homeShots, x: Number(e.target.value) || p.homeShots.x } }))
-                    } />
-                <NumberField label="Away X" small={true} step="1" value={pdfLayout.awayShots.x} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, awayShots: { ...p.awayShots, x: Number(e.target.value) || p.awayShots.x } }))
-                    } />
-                <NumberField label="Home Y from top" small={true} value={pdfLayout.homeShots.yFromTop} onChange={(e) => {
-                      const yFromTop = Number(e.target.value) || 0;
-                      setPdfLayout((p) => ({ ...p, homeShots: { ...p.homeShots, yFromTop } }));
-                    }} />
-                <NumberField label="Home font size" small={true} step="0.5" value={pdfLayout.homeShots.size} onChange={(e) => {
-                      const size = Number(e.target.value) || pdfLayout.homeShots.size;
-                      setPdfLayout((p) => ({ ...p, homeShots: { ...p.homeShots, size } }));
-                    }} />
-                <AlignField label="Home align" small={true} value={pdfLayout.homeShots.align ?? "left"} onChange={(next) => setPdfLayout((p) => ({ ...p, homeShots: { ...p.homeShots, align: next } }))} />
-                <NumberField label="Away Y from top" small={true} value={pdfLayout.awayShots.yFromTop} onChange={(e) => {
-                      const yFromTop = Number(e.target.value) || 0;
-                      setPdfLayout((p) => ({ ...p, awayShots: { ...p.awayShots, yFromTop } }));
-                    }} />
-                <NumberField label="Away font size" small={true} step="0.5" value={pdfLayout.awayShots.size} onChange={(e) => {
-                      const size = Number(e.target.value) || pdfLayout.awayShots.size;
-                      setPdfLayout((p) => ({ ...p, awayShots: { ...p.awayShots, size } }));
-                    }} />
-                <AlignField label="Away align" small={true} value={pdfLayout.awayShots.align ?? "left"} onChange={(next) => setPdfLayout((p) => ({ ...p, awayShots: { ...p.awayShots, align: next } }))} />
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-4 grid grid-cols-1 min-[760px]:grid-cols-2 gap-4">
-            <div className="border border-line rounded-sm p-3">
-              <div className="text-xs font-semibold text-ink mb-2">Away goals by period</div>
-              <div className="grid grid-cols-2 gap-2">
-                <NumberField label="Label X" small={true} value={pdfLayout.awayPeriodLabel.goalsX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPeriodLabel: { ...p.awayPeriodLabel, goalsX: Number(e.target.value) || 0 },
-                      }))
-                    } />
-                <NumberField label="P1 X" small={true} value={pdfLayout.awayPeriodGoals.cols.p1X} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPeriodGoals: { ...p.awayPeriodGoals, cols: { ...p.awayPeriodGoals.cols, p1X: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="P2 X" small={true} value={pdfLayout.awayPeriodGoals.cols.p2X} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPeriodGoals: { ...p.awayPeriodGoals, cols: { ...p.awayPeriodGoals.cols, p2X: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="P3 X" small={true} value={pdfLayout.awayPeriodGoals.cols.p3X} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPeriodGoals: { ...p.awayPeriodGoals, cols: { ...p.awayPeriodGoals.cols, p3X: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="OT X" small={true} value={pdfLayout.awayPeriodGoals.cols.otX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPeriodGoals: { ...p.awayPeriodGoals, cols: { ...p.awayPeriodGoals.cols, otX: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="Total X (0=off)" small={true} value={pdfLayout.awayPeriodGoals.cols.totalX ?? 0} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPeriodGoals: {
-                          ...p.awayPeriodGoals,
-                          cols: { ...p.awayPeriodGoals.cols, totalX: Number(e.target.value) || 0 },
-                        },
-                      }))
-                    } />
-                <NumberField label="Y from top" small={true} value={pdfLayout.awayPeriodGoals.yFromTop} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPeriodGoals: { ...p.awayPeriodGoals, yFromTop: Number(e.target.value) || 0 },
-                      }))
-                    } />
-                <NumberField label="Font size" small={true} step="0.5" value={pdfLayout.awayPeriodGoals.size} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPeriodGoals: { ...p.awayPeriodGoals, size: Number(e.target.value) || p.awayPeriodGoals.size },
-                      }))
-                    } />
-                <AlignField label="Align" small={true} value={pdfLayout.awayPeriodGoals.align ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPeriodGoals: { ...p.awayPeriodGoals, align: next },
-                      }))
-                    } />
-                <NumberField label="Label size" small={true} step="0.5" value={pdfLayout.awayPeriodLabel.size} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPeriodLabel: { ...p.awayPeriodLabel, size: Number(e.target.value) || p.awayPeriodLabel.size },
-                      }))
-                    } />
-                <AlignField label="Label align" small={true} value={pdfLayout.awayPeriodLabel.align ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPeriodLabel: { ...p.awayPeriodLabel, align: next },
-                      }))
-                    } />
-              </div>
-            </div>
-
-            <div className="border border-line rounded-sm p-3">
-              <div className="text-xs font-semibold text-ink mb-2">Home goals by period</div>
-              <div className="grid grid-cols-2 gap-2">
-                <NumberField label="Label X" small={true} value={pdfLayout.homePeriodLabel.goalsX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePeriodLabel: { ...p.homePeriodLabel, goalsX: Number(e.target.value) || 0 },
-                      }))
-                    } />
-                <NumberField label="P1 X" small={true} value={pdfLayout.homePeriodGoals.cols.p1X} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePeriodGoals: { ...p.homePeriodGoals, cols: { ...p.homePeriodGoals.cols, p1X: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="P2 X" small={true} value={pdfLayout.homePeriodGoals.cols.p2X} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePeriodGoals: { ...p.homePeriodGoals, cols: { ...p.homePeriodGoals.cols, p2X: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="P3 X" small={true} value={pdfLayout.homePeriodGoals.cols.p3X} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePeriodGoals: { ...p.homePeriodGoals, cols: { ...p.homePeriodGoals.cols, p3X: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="OT X" small={true} value={pdfLayout.homePeriodGoals.cols.otX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePeriodGoals: { ...p.homePeriodGoals, cols: { ...p.homePeriodGoals.cols, otX: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="Total X (0=off)" small={true} value={pdfLayout.homePeriodGoals.cols.totalX ?? 0} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePeriodGoals: {
-                          ...p.homePeriodGoals,
-                          cols: { ...p.homePeriodGoals.cols, totalX: Number(e.target.value) || 0 },
-                        },
-                      }))
-                    } />
-                <NumberField label="Y from top" small={true} value={pdfLayout.homePeriodGoals.yFromTop} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePeriodGoals: { ...p.homePeriodGoals, yFromTop: Number(e.target.value) || 0 },
-                      }))
-                    } />
-                <NumberField label="Font size" small={true} step="0.5" value={pdfLayout.homePeriodGoals.size} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePeriodGoals: { ...p.homePeriodGoals, size: Number(e.target.value) || p.homePeriodGoals.size },
-                      }))
-                    } />
-                <AlignField label="Align" small={true} value={pdfLayout.homePeriodGoals.align ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePeriodGoals: { ...p.homePeriodGoals, align: next },
-                      }))
-                    } />
-                <NumberField label="Label size" small={true} step="0.5" value={pdfLayout.homePeriodLabel.size} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePeriodLabel: { ...p.homePeriodLabel, size: Number(e.target.value) || p.homePeriodLabel.size },
-                      }))
-                    } />
-                <AlignField label="Label align" small={true} value={pdfLayout.homePeriodLabel.align ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePeriodLabel: { ...p.homePeriodLabel, align: next },
-                      }))
-                    } />
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-4 grid grid-cols-1 min-[760px]:grid-cols-2 gap-4">
-            <div className="border border-line rounded-sm p-3">
-              <div className="text-xs font-semibold text-ink mb-2">Away PIM by period</div>
-              <div className="grid grid-cols-2 gap-2">
-                <NumberField label="Label X" small={true} value={pdfLayout.awayPeriodLabel.pimX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPeriodLabel: { ...p.awayPeriodLabel, pimX: Number(e.target.value) || 0 },
-                      }))
-                    } />
-                <NumberField label="P1 X" small={true} value={pdfLayout.awayPeriodPim.cols.p1X} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPeriodPim: { ...p.awayPeriodPim, cols: { ...p.awayPeriodPim.cols, p1X: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="P2 X" small={true} value={pdfLayout.awayPeriodPim.cols.p2X} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPeriodPim: { ...p.awayPeriodPim, cols: { ...p.awayPeriodPim.cols, p2X: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="P3 X" small={true} value={pdfLayout.awayPeriodPim.cols.p3X} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPeriodPim: { ...p.awayPeriodPim, cols: { ...p.awayPeriodPim.cols, p3X: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="OT X" small={true} value={pdfLayout.awayPeriodPim.cols.otX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPeriodPim: { ...p.awayPeriodPim, cols: { ...p.awayPeriodPim.cols, otX: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="Total X (0=off)" small={true} value={pdfLayout.awayPeriodPim.cols.totalX ?? 0} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPeriodPim: { ...p.awayPeriodPim, cols: { ...p.awayPeriodPim.cols, totalX: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="Y from top" small={true} value={pdfLayout.awayPeriodPim.yFromTop} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPeriodPim: { ...p.awayPeriodPim, yFromTop: Number(e.target.value) || 0 },
-                      }))
-                    } />
-                <NumberField label="Font size" small={true} step="0.5" value={pdfLayout.awayPeriodPim.size} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPeriodPim: { ...p.awayPeriodPim, size: Number(e.target.value) || p.awayPeriodPim.size },
-                      }))
-                    } />
-                <AlignField label="Align" small={true} value={pdfLayout.awayPeriodPim.align ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayPeriodPim: { ...p.awayPeriodPim, align: next },
-                      }))
-                    } />
-                <AlignField label="Label align" small={true} value={pdfLayout.awayPeriodLabel.pimAlign ?? pdfLayout.awayPeriodLabel.align ?? "left"} onChange={(next) =>
-                          setPdfLayout((p) => ({
-                            ...p,
-                            awayPeriodLabel: { ...p.awayPeriodLabel, pimAlign: next },
-                          }))
-                      } />
-              </div>
-            </div>
-
-            <div className="border border-line rounded-sm p-3">
-              <div className="text-xs font-semibold text-ink mb-2">Home PIM by period</div>
-              <div className="grid grid-cols-2 gap-2">
-                <NumberField label="Label X" small={true} value={pdfLayout.homePeriodLabel.pimX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePeriodLabel: { ...p.homePeriodLabel, pimX: Number(e.target.value) || 0 },
-                      }))
-                    } />
-                <NumberField label="P1 X" small={true} value={pdfLayout.homePeriodPim.cols.p1X} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePeriodPim: { ...p.homePeriodPim, cols: { ...p.homePeriodPim.cols, p1X: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="P2 X" small={true} value={pdfLayout.homePeriodPim.cols.p2X} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePeriodPim: { ...p.homePeriodPim, cols: { ...p.homePeriodPim.cols, p2X: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="P3 X" small={true} value={pdfLayout.homePeriodPim.cols.p3X} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePeriodPim: { ...p.homePeriodPim, cols: { ...p.homePeriodPim.cols, p3X: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="OT X" small={true} value={pdfLayout.homePeriodPim.cols.otX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePeriodPim: { ...p.homePeriodPim, cols: { ...p.homePeriodPim.cols, otX: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="Total X (0=off)" small={true} value={pdfLayout.homePeriodPim.cols.totalX ?? 0} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePeriodPim: { ...p.homePeriodPim, cols: { ...p.homePeriodPim.cols, totalX: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="Y from top" small={true} value={pdfLayout.homePeriodPim.yFromTop} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePeriodPim: { ...p.homePeriodPim, yFromTop: Number(e.target.value) || 0 },
-                      }))
-                    } />
-                <NumberField label="Font size" small={true} step="0.5" value={pdfLayout.homePeriodPim.size} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePeriodPim: { ...p.homePeriodPim, size: Number(e.target.value) || p.homePeriodPim.size },
-                      }))
-                    } />
-                <AlignField label="Align" small={true} value={pdfLayout.homePeriodPim.align ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homePeriodPim: { ...p.homePeriodPim, align: next },
-                      }))
-                    } />
-                <AlignField label="Label align" small={true} value={pdfLayout.homePeriodLabel.pimAlign ?? pdfLayout.homePeriodLabel.align ?? "left"} onChange={(next) =>
-                          setPdfLayout((p) => ({
-                            ...p,
-                            homePeriodLabel: { ...p.homePeriodLabel, pimAlign: next },
-                          }))
-                      } />
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-4 grid grid-cols-1 min-[760px]:grid-cols-2 gap-4">
-            <div className="border border-line rounded-sm p-3">
-              <div className="text-xs font-semibold text-ink mb-2">Away NM roster</div>
-              <div className="grid grid-cols-2 gap-2">
-                <NumberField label="Num X" small={true} value={pdfLayout.awayNmRoster.cols.numX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayNmRoster: { ...p.awayNmRoster, cols: { ...p.awayNmRoster.cols, numX: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="Name X" small={true} value={pdfLayout.awayNmRoster.cols.nameX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayNmRoster: { ...p.awayNmRoster, cols: { ...p.awayNmRoster.cols, nameX: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="Time X" small={true} value={pdfLayout.awayNmRoster.cols.timeX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayNmRoster: { ...p.awayNmRoster, cols: { ...p.awayNmRoster.cols, timeX: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="P1 X" small={true} value={pdfLayout.awayNmRoster.cols.p1X} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayNmRoster: { ...p.awayNmRoster, cols: { ...p.awayNmRoster.cols, p1X: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="P2 X" small={true} value={pdfLayout.awayNmRoster.cols.p2X} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayNmRoster: { ...p.awayNmRoster, cols: { ...p.awayNmRoster.cols, p2X: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="P3 X" small={true} value={pdfLayout.awayNmRoster.cols.p3X} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayNmRoster: { ...p.awayNmRoster, cols: { ...p.awayNmRoster.cols, p3X: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="OT X" small={true} value={pdfLayout.awayNmRoster.cols.otX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayNmRoster: { ...p.awayNmRoster, cols: { ...p.awayNmRoster.cols, otX: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="Total X (0=off)" small={true} value={pdfLayout.awayNmRoster.cols.totalX ?? 0} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayNmRoster: { ...p.awayNmRoster, cols: { ...p.awayNmRoster.cols, totalX: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="Y from top" small={true} value={pdfLayout.awayNmRoster.yFromTop} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayNmRoster: { ...p.awayNmRoster, yFromTop: Number(e.target.value) || 0 },
-                      }))
-                    } />
-                <NumberField label="Line height" small={true} step="0.5" value={pdfLayout.awayNmRoster.lineHeight} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayNmRoster: { ...p.awayNmRoster, lineHeight: Number(e.target.value) || p.awayNmRoster.lineHeight },
-                      }))
-                    } />
-                <NumberField label="Font size" small={true} step="0.5" value={pdfLayout.awayNmRoster.size} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayNmRoster: { ...p.awayNmRoster, size: Number(e.target.value) || p.awayNmRoster.size },
-                      }))
-                    } />
-                <NumberField label="Max lines" small={true} value={pdfLayout.awayNmRoster.maxLines} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayNmRoster: { ...p.awayNmRoster, maxLines: Math.max(1, Number(e.target.value) || p.awayNmRoster.maxLines) },
-                      }))
-                    } />
-                <AlignField label="Num align" small={true} value={pdfLayout.awayNmRoster.aligns?.num ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayNmRoster: { ...p.awayNmRoster, aligns: { ...(p.awayNmRoster as any).aligns, num: next } },
-                      }))
-                    } />
-                <AlignField label="Name align" small={true} value={pdfLayout.awayNmRoster.aligns?.name ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayNmRoster: { ...p.awayNmRoster, aligns: { ...(p.awayNmRoster as any).aligns, name: next } },
-                      }))
-                    } />
-                <AlignField label="Time align" small={true} value={pdfLayout.awayNmRoster.aligns?.time ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayNmRoster: { ...p.awayNmRoster, aligns: { ...(p.awayNmRoster as any).aligns, time: next } },
-                      }))
-                    } />
-                <AlignField label="P1 align" small={true} value={pdfLayout.awayNmRoster.aligns?.p1 ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        awayNmRoster: { ...p.awayNmRoster, aligns: { ...(p.awayNmRoster as any).aligns, p1: next } },
-                      }))
-                    } />
-              </div>
-            </div>
-
-            <div className="border border-line rounded-sm p-3">
-              <div className="text-xs font-semibold text-ink mb-2">Home NM roster</div>
-              <div className="grid grid-cols-2 gap-2">
-                <NumberField label="Num X" small={true} value={pdfLayout.homeNmRoster.cols.numX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homeNmRoster: { ...p.homeNmRoster, cols: { ...p.homeNmRoster.cols, numX: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="Name X" small={true} value={pdfLayout.homeNmRoster.cols.nameX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homeNmRoster: { ...p.homeNmRoster, cols: { ...p.homeNmRoster.cols, nameX: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="Time X" small={true} value={pdfLayout.homeNmRoster.cols.timeX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homeNmRoster: { ...p.homeNmRoster, cols: { ...p.homeNmRoster.cols, timeX: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="P1 X" small={true} value={pdfLayout.homeNmRoster.cols.p1X} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homeNmRoster: { ...p.homeNmRoster, cols: { ...p.homeNmRoster.cols, p1X: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="P2 X" small={true} value={pdfLayout.homeNmRoster.cols.p2X} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homeNmRoster: { ...p.homeNmRoster, cols: { ...p.homeNmRoster.cols, p2X: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="P3 X" small={true} value={pdfLayout.homeNmRoster.cols.p3X} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homeNmRoster: { ...p.homeNmRoster, cols: { ...p.homeNmRoster.cols, p3X: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="OT X" small={true} value={pdfLayout.homeNmRoster.cols.otX} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homeNmRoster: { ...p.homeNmRoster, cols: { ...p.homeNmRoster.cols, otX: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="Total X (0=off)" small={true} value={pdfLayout.homeNmRoster.cols.totalX ?? 0} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homeNmRoster: { ...p.homeNmRoster, cols: { ...p.homeNmRoster.cols, totalX: Number(e.target.value) || 0 } },
-                      }))
-                    } />
-                <NumberField label="Y from top" small={true} value={pdfLayout.homeNmRoster.yFromTop} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homeNmRoster: { ...p.homeNmRoster, yFromTop: Number(e.target.value) || 0 },
-                      }))
-                    } />
-                <NumberField label="Line height" small={true} step="0.5" value={pdfLayout.homeNmRoster.lineHeight} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homeNmRoster: { ...p.homeNmRoster, lineHeight: Number(e.target.value) || p.homeNmRoster.lineHeight },
-                      }))
-                    } />
-                <NumberField label="Font size" small={true} step="0.5" value={pdfLayout.homeNmRoster.size} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homeNmRoster: { ...p.homeNmRoster, size: Number(e.target.value) || p.homeNmRoster.size },
-                      }))
-                    } />
-                <NumberField label="Max lines" small={true} value={pdfLayout.homeNmRoster.maxLines} onChange={(e) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homeNmRoster: { ...p.homeNmRoster, maxLines: Math.max(1, Number(e.target.value) || p.homeNmRoster.maxLines) },
-                      }))
-                    } />
-                <AlignField label="Num align" small={true} value={pdfLayout.homeNmRoster.aligns?.num ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homeNmRoster: { ...p.homeNmRoster, aligns: { ...(p.homeNmRoster as any).aligns, num: next } },
-                      }))
-                    } />
-                <AlignField label="Name align" small={true} value={pdfLayout.homeNmRoster.aligns?.name ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homeNmRoster: { ...p.homeNmRoster, aligns: { ...(p.homeNmRoster as any).aligns, name: next } },
-                      }))
-                    } />
-                <AlignField label="Time align" small={true} value={pdfLayout.homeNmRoster.aligns?.time ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homeNmRoster: { ...p.homeNmRoster, aligns: { ...(p.homeNmRoster as any).aligns, time: next } },
-                      }))
-                    } />
-                <AlignField label="P1 align" small={true} value={pdfLayout.homeNmRoster.aligns?.p1 ?? "left"} onChange={(next) =>
-                      setPdfLayout((p) => ({
-                        ...p,
-                        homeNmRoster: { ...p.homeNmRoster, aligns: { ...(p.homeNmRoster as any).aligns, p1: next } },
-                      }))
-                    } />
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-4 grid grid-cols-1 min-[760px]:grid-cols-2 gap-4">
-            <div className="border border-line rounded-sm p-3">
-              <div className="text-xs font-semibold text-ink mb-2">Advanced</div>
-              <div className="grid grid-cols-2 gap-2">
-                <NumberField label="Right column X ratio" small={true} step="0.01" value={pdfLayout.rightColumnXRatio} onChange={(e) =>
-                      setPdfLayout((p) => ({ ...p, rightColumnXRatio: Number(e.target.value) || p.rightColumnXRatio }))
-                    } />
-                <NumberField label="Debug grid step" small={true} step="10" value={pdfLayout.debugGridStep} onChange={(e) => setPdfLayout((p) => ({ ...p, debugGridStep: Math.max(10, Number(e.target.value) || p.debugGridStep) }))} />
-              </div>
-            </div>
-          </div>
+          ))}
 
           <div className="mt-3 text-xs text-muted">
             Tip: turn on <span className="tabular-nums">Debug grid</span> above, then adjust scale/offset until the grid matches
