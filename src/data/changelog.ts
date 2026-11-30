@@ -11,6 +11,18 @@ export interface ChangelogEntry {
 
 export const changelogEntries: ChangelogEntry[] = [
   {
+    version: '1.15.6',
+    date: '2026-11-30',
+    sections: {
+      added: [
+        'Add one-click OBS setup to the desktop app.',
+      ],
+      changed: [
+        'Error reports no longer include IP addresses or cookies.',
+      ],
+    },
+  },
+  {
     version: '1.15.5',
     date: '2026-11-30',
     sections: {
