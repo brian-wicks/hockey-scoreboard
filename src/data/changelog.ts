@@ -11,6 +11,25 @@ export interface ChangelogEntry {
 
 export const changelogEntries: ChangelogEntry[] = [
   {
+    version: '1.15.5',
+    date: '2026-11-30',
+    sections: {
+      added: [
+        'Add a card style for the lower third, picked in the Lower third panel.',
+      ],
+      changed: [
+        'Redesign the overlay lower third as a strip along the bottom of the screen.',
+        'Long names and messages in the lower third shrink to fit the screen.',
+        'Redesign the overlay scoreboard, with scores in each team\'s colour and larger logos over the ends.',
+        'Replace the overlay goal animation with a band in the scoring team\'s colour.',
+        'Showing a goal no longer changes the text in the Lower third panel.',
+      ],
+      fixed: [
+        'Fix penalty timers on the overlay jumping back for a moment.',
+      ],
+    },
+  },
+  {
     version: '1.15.4',
     date: '2026-11-29',
     sections: {
