@@ -15,6 +15,7 @@ export default function TeamLibraryGrid({ renderActions, emptyMessage = "No save
   const [searchQuery, setSearchQuery] = useState("");
   const [pendingDelete, setPendingDelete] = useState<SavedTeam | null>(null);
   const [deleteError, setDeleteError] = useState("");
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     void loadTeamLibrary().finally(() => setLoading(false));
@@ -37,11 +38,14 @@ export default function TeamLibraryGrid({ renderActions, emptyMessage = "No save
   const confirmDelete = async () => {
     if (!pendingDelete) return;
     setDeleteError("");
+    setDeleting(true);
     try {
       await deleteTeamFromLibrary(pendingDelete.name);
       setPendingDelete(null);
     } catch {
       setDeleteError("Failed to delete team");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -87,6 +91,7 @@ export default function TeamLibraryGrid({ renderActions, emptyMessage = "No save
         confirmLabel="Delete"
         confirmVariant="destructive"
         error={deleteError}
+        busy={deleting}
         onConfirm={confirmDelete}
         onCancel={() => setPendingDelete(null)}
       />

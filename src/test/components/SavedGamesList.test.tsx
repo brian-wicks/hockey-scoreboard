@@ -58,7 +58,53 @@ describe("SavedGamesList", () => {
     mockStore({ savedGames: [game], savedGamesStatus: "failed" });
     render(<SavedGamesList />);
     expect(screen.getByText("Wildcats v Bulls")).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't refresh the list");
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't refresh the list.");
+  });
+
+  it("turns the play button into a spinner while the game opens", async () => {
+    let finishOpening: (opened: boolean) => void = () => {};
+    const onOpened = vi.fn();
+    mockStore({
+      savedGames: [game],
+      openGame: vi.fn(() => new Promise<boolean>((resolve) => (finishOpening = resolve))),
+    });
+    render(<SavedGamesList onOpened={onOpened} />);
+
+    fireEvent.click(screen.getByLabelText("Open Wildcats v Bulls"));
+    const opening = await screen.findByLabelText("Opening Wildcats v Bulls");
+    expect(opening).toBeDisabled();
+    expect(opening.querySelector(".animate-spin")).not.toBeNull();
+    expect(screen.getByLabelText("Delete Wildcats v Bulls")).toBeDisabled();
+    expect(screen.getByLabelText("Delete Wildcats v Bulls")).toHaveClass("opacity-40");
+    expect(opening).not.toHaveClass("opacity-40");
+
+    finishOpening(true);
+    await waitFor(() => expect(onOpened).toHaveBeenCalled());
+  });
+
+  it("spins the delete button until the delete finishes", async () => {
+    let finishDeleting: () => void = () => {};
+    mockStore({ savedGames: [game], deleteGame: vi.fn(() => new Promise<void>((resolve) => (finishDeleting = resolve))) });
+    render(<SavedGamesList />);
+
+    fireEvent.click(screen.getByLabelText("Delete Wildcats v Bulls"));
+    fireEvent.click(screen.getByText("Delete"));
+    expect(await screen.findByLabelText("Deleting Wildcats v Bulls")).toBeDisabled();
+
+    finishDeleting();
+    expect(await screen.findByLabelText("Delete Wildcats v Bulls")).not.toBeDisabled();
+  });
+
+  it("shows the list is refreshing", async () => {
+    let finishLoading: () => void = () => {};
+    const state = mockStore({ savedGames: [game] });
+    render(<SavedGamesList />);
+    state.loadSavedGames.mockImplementation(() => new Promise<void>((resolve) => (finishLoading = resolve)));
+
+    fireEvent.click(screen.getByText("Refresh list"));
+    expect(await screen.findByText("Refreshing...")).toBeDisabled();
+    finishLoading();
+    expect(await screen.findByText("Refresh list")).not.toBeDisabled();
   });
 
   it("stays on the list when a game doesn't open", async () => {

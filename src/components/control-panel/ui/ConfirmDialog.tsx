@@ -1,4 +1,5 @@
 import { ReactNode } from "react";
+import { Loader2 } from "lucide-react";
 import { Button, ButtonVariant } from "./primitives";
 import { useModalKeyboard } from "../../../hooks/useModalKeyboard";
 
@@ -10,6 +11,8 @@ interface ConfirmDialogProps {
   cancelLabel?: string;
   confirmVariant?: ButtonVariant;
   error?: string;
+  /** While the confirmed action runs: the buttons are disabled and the confirm button spins. */
+  busy?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -23,11 +26,12 @@ export function ConfirmDialog({
   cancelLabel = "Cancel",
   confirmVariant = "destructive",
   error,
+  busy = false,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
   // Escape cancels. Enter is left to whichever button has focus, so it can't confirm by accident.
-  useModalKeyboard({ onEscape: onCancel, enabled: open });
+  useModalKeyboard({ onEscape: busy ? undefined : onCancel, enabled: open });
 
   if (!open) return null;
 
@@ -39,10 +43,11 @@ export function ConfirmDialog({
         <p className="text-sm text-muted mt-2">{message}</p>
         {error && <p className="text-sm text-danger mt-2">{error}</p>}
         <div className="mt-5 flex justify-end gap-2">
-          <Button type="button" onClick={onCancel} variant="secondary">
+          <Button type="button" onClick={onCancel} variant="secondary" disabled={busy}>
             {cancelLabel}
           </Button>
-          <Button type="button" onClick={onConfirm} variant={confirmVariant}>
+          <Button type="button" onClick={onConfirm} variant={confirmVariant} disabled={busy} aria-busy={busy}>
+            {busy && <Loader2 size={16} className="animate-spin" />}
             {confirmLabel}
           </Button>
         </div>

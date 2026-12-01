@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { History, Play, Trash2 } from "lucide-react";
+import { History, Loader2, Play, Trash2 } from "lucide-react";
 import { useStore } from "../../store";
 import { ConfirmDialog } from "../control-panel/ui/ConfirmDialog";
 
@@ -16,6 +16,37 @@ interface PendingDelete {
 export default function SavedGamesList({ onOpened }: SavedGamesListProps) {
   const { savedGames, savedGamesStatus, activeGameId, openGame, deleteGame, loadSavedGames } = useStore();
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
+  // Opening waits for the server, up to 15 seconds, and deleting waits for a request,
+  // so the row shows a spinner until the game opens or the notice explains why not.
+  // While one runs, the other rows' buttons are disabled and faded so it's clear why taps do nothing.
+  const [busy, setBusy] = useState<{ id: string; action: "open" | "delete" } | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      await loadSavedGames();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const open = async (id: string) => {
+    setBusy({ id, action: "open" });
+    const opened = await openGame(id);
+    setBusy(null);
+    // Stay on the list if the game didn't open; the notice says why.
+    if (opened) onOpened?.();
+  };
+
+  const remove = async (id: string) => {
+    setBusy({ id, action: "delete" });
+    try {
+      await deleteGame(id);
+    } finally {
+      setBusy(null);
+    }
+  };
 
   useEffect(() => {
     loadSavedGames();
@@ -46,12 +77,21 @@ export default function SavedGamesList({ onOpened }: SavedGamesListProps) {
               <p className="text-xs text-muted">Autosaved &middot; open any game</p>
             </div>
           </div>
-          <button
-            onClick={() => loadSavedGames()}
-            className="text-sm font-semibold underline rounded-sm hover:no-underline"
-          >
-            Refresh list
-          </button>
+          <div className="flex items-center gap-3">
+            {/* With no games to show, the empty list explains the failure instead. */}
+            {savedGamesStatus === "failed" && games.length > 0 && !refreshing && (
+              <p role="alert" className="text-xs text-danger">
+                Couldn't refresh the list.
+              </p>
+            )}
+            <button
+              onClick={() => void refresh()}
+              disabled={refreshing}
+              className="text-sm font-semibold underline rounded-sm hover:no-underline disabled:no-underline disabled:text-muted"
+            >
+              {refreshing ? "Refreshing..." : "Refresh list"}
+            </button>
+          </div>
         </div>
         <div className="divide-y divide-line max-h-[500px] overflow-y-auto">
           {games.length === 0 ? (
@@ -60,10 +100,11 @@ export default function SavedGamesList({ onOpened }: SavedGamesListProps) {
                 <div role="alert" className="flex flex-col items-center gap-2">
                   <p className="text-sm text-danger">Couldn't load your saved games.</p>
                   <button
-                    onClick={() => loadSavedGames()}
-                    className="text-sm font-semibold underline rounded-sm hover:no-underline"
+                    onClick={() => void refresh()}
+                    disabled={refreshing}
+                    className="text-sm font-semibold underline rounded-sm hover:no-underline disabled:no-underline disabled:text-muted"
                   >
-                    Try again
+                    {refreshing ? "Loading..." : "Try again"}
                   </button>
                 </div>
               ) : savedGamesStatus === "loading" ? (
@@ -73,15 +114,10 @@ export default function SavedGamesList({ onOpened }: SavedGamesListProps) {
               )}
             </div>
           ) : (
-            <>
-              {savedGamesStatus === "failed" && (
-                <p role="alert" className="px-4 py-2 text-xs text-danger">
-                  Couldn't refresh the list, so it may be out of date.
-                </p>
-              )}
-              {
             games.map((game) => {
               const isActive = game.id === activeGameId;
+              const opening = busy?.id === game.id && busy.action === "open";
+              const deleting = busy?.id === game.id && busy.action === "delete";
               return (
                 <div key={game.id} className="p-4 flex items-center justify-between hover:bg-surface transition-colors group">
                   <div className="flex flex-col gap-0.5">
@@ -97,29 +133,29 @@ export default function SavedGamesList({ onOpened }: SavedGamesListProps) {
                   </div>
                   <div className="flex items-center gap-2">
                     <button
-                      onClick={async () => {
-                        // Stay on the list if the game didn't open; the notice says why.
-                        if (await openGame(game.id)) onOpened?.();
-                      }}
-                      className="p-2 text-ink hover:text-canvas hover:bg-action-hover rounded-sm transition-colors"
+                      onClick={() => void open(game.id)}
+                      disabled={busy !== null}
+                      className={`p-2 text-ink hover:text-canvas hover:bg-action-hover rounded-sm transition-colors disabled:hover:bg-transparent disabled:hover:text-ink disabled:cursor-default ${busy && !opening ? "opacity-40" : ""}`}
                       title="Open game"
-                      aria-label={`Open ${game.name}`}
+                      aria-label={opening ? `Opening ${game.name}` : `Open ${game.name}`}
+                      aria-busy={opening}
                     >
-                      <Play size={16} fill="currentColor" />
+                      {opening ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} fill="currentColor" />}
                     </button>
                     <button
                       onClick={() => setPendingDelete({ id: game.id, name: game.name })}
-                      className="p-2 text-muted hover:text-danger hover:bg-surface rounded-sm transition-colors"
+                      disabled={busy !== null}
+                      className={`p-2 text-muted hover:text-danger hover:bg-surface rounded-sm transition-colors disabled:hover:bg-transparent disabled:hover:text-muted disabled:cursor-default ${busy && !deleting ? "opacity-40" : ""}`}
                       title="Delete game"
-                      aria-label={`Delete ${game.name}`}
+                      aria-label={deleting ? `Deleting ${game.name}` : `Delete ${game.name}`}
+                      aria-busy={deleting}
                     >
-                      <Trash2 size={16} />
+                      {deleting ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
                     </button>
                   </div>
                 </div>
               );
-            })}
-            </>
+            })
           )}
         </div>
       </div>
@@ -131,7 +167,7 @@ export default function SavedGamesList({ onOpened }: SavedGamesListProps) {
         confirmLabel="Delete"
         confirmVariant="destructive"
         onConfirm={() => {
-          if (pendingDelete) deleteGame(pendingDelete.id);
+          if (pendingDelete) void remove(pendingDelete.id);
           setPendingDelete(null);
         }}
         onCancel={() => setPendingDelete(null)}
