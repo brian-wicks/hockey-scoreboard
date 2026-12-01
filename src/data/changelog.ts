@@ -11,6 +11,25 @@ export interface ChangelogEntry {
 
 export const changelogEntries: ChangelogEntry[] = [
   {
+    version: '1.15.7',
+    date: '2026-12-01',
+    sections: {
+      added: [
+        'Add a message when a game, shortcut or Stream Deck button fails to save, open or delete.',
+        'Add a spinner while a saved game opens, deletes or refreshes.',
+      ],
+      changed: [
+        'Improve keyboard interaction in pop-up forms.',
+        'Clock changes can now be undone.',
+      ],
+      fixed: [
+        'Fix name lists appearing in the wrong place when iPad keyboard opens.',
+        'Fix Escape in the clock box setting the time.',
+        'Fix the new game wizard forgetting teams when going back.',
+      ],
+    },
+  },
+  {
     version: '1.15.6',
     date: '2026-11-30',
     sections: {
