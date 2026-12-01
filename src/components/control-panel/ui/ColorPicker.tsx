@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HexColorInput, HexColorPicker } from "react-colorful";
 import { cn } from "../../../utils/cn";
-import { useDropdownPlacement } from "../DropdownInputs";
+import { popoverPosition, useDropdownPlacement } from "../DropdownInputs";
 import { inputClass } from "./primitives";
 
 interface ColorPickerProps {
@@ -65,10 +65,7 @@ export function ColorPicker({ value, onChange, className, label = "Color" }: Col
           <div
             ref={popoverRef}
             className="ui control-panel-color-popover fixed z-50 p-3 rounded-sm border border-line bg-canvas"
-            style={{
-              left: coords.left,
-              ...(dropUp ? { bottom: coords.bottom } : { top: coords.top }),
-            }}
+            style={popoverPosition(coords, dropUp)}
           >
             <HexColorPicker color={value} onChange={onChange} />
           </div>,

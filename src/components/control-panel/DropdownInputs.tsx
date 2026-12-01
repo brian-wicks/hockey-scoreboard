@@ -4,48 +4,100 @@ import { PENALTY_OPTIONS } from "../../constants/penaltyOptions";
 
 interface DropdownCoords {
   left: number;
+  /** The popover's top edge, or its bottom edge when it drops up (see popoverPosition). */
   top: number;
-  bottom: number;
+}
+
+interface Placement {
+  dropUp: boolean;
+  maxHeight: number;
+  coords: DropdownCoords;
+}
+
+const VIEWPORT_PADDING_PX = 8;
+const GAP_PX = 4;
+
+/** The part of the page that can actually be seen, in the same coordinates as
+ * getBoundingClientRect and position: fixed. On an iPad with the on-screen keyboard up
+ * this is shorter than window.innerHeight suggests and may be scrolled down, so the
+ * keyboard isn't counted as room for the list. */
+function visibleArea() {
+  const viewport = window.visualViewport;
+  if (!viewport) return { top: 0, bottom: window.innerHeight };
+  return { top: viewport.offsetTop, bottom: viewport.offsetTop + viewport.height };
+}
+
+function measurePlacement(container: HTMLElement): Placement {
+  const rect = container.getBoundingClientRect();
+  const visible = visibleArea();
+  const availableBelow = visible.bottom - rect.bottom - VIEWPORT_PADDING_PX;
+  const availableAbove = rect.top - visible.top - VIEWPORT_PADDING_PX;
+  const dropUp = availableBelow < 180 && availableAbove > availableBelow;
+  const available = dropUp ? availableAbove : availableBelow;
+  return {
+    dropUp,
+    maxHeight: Math.max(120, Math.min(224, Math.floor(available))),
+    coords: { left: rect.left, top: dropUp ? rect.top - GAP_PX : rect.bottom + GAP_PX },
+  };
+}
+
+const samePlacement = (a: Placement | null, b: Placement) =>
+  a !== null &&
+  a.dropUp === b.dropUp &&
+  a.maxHeight === b.maxHeight &&
+  a.coords.left === b.coords.left &&
+  a.coords.top === b.coords.top;
+
+/** Fixed-position style for a popover placed by useDropdownPlacement. Dropping up anchors
+ * the popover's bottom edge with a transform rather than CSS bottom, which iOS measures
+ * from a different viewport height while the keyboard is showing. */
+export function popoverPosition(coords: DropdownCoords, dropUp: boolean): React.CSSProperties {
+  return { left: coords.left, top: coords.top, ...(dropUp ? { transform: "translateY(-100%)" } : {}) };
 }
 
 export function useDropdownPlacement(open: boolean) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const [dropUp, setDropUp] = useState(false);
-  const [maxHeight, setMaxHeight] = useState(224);
   // Viewport-relative coordinates for the popover, which is portalled to <body> (see
   // the callers below) rather than positioned with CSS `absolute` against this
   // container — a plain `absolute` popover can be clipped by a scrolling ancestor or painted
   // underneath whatever comes later in the DOM (e.g. the Overlay panel after the team panels).
-  const [coords, setCoords] = useState<DropdownCoords | null>(null);
+  const [placement, setPlacement] = useState<Placement | null>(null);
+  const lastRef = useRef<Placement | null>(null);
 
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open) {
+      lastRef.current = null;
+      setPlacement(null);
+      return;
+    }
 
-    const updatePlacement = () => {
-      const rect = containerRef.current?.getBoundingClientRect();
-      if (!rect) return;
-
-      const viewportPadding = 8;
-      const availableBelow = window.innerHeight - rect.bottom - viewportPadding;
-      const availableAbove = rect.top - viewportPadding;
-      const shouldDropUp = availableBelow < 180 && availableAbove > availableBelow;
-      const available = shouldDropUp ? availableAbove : availableBelow;
-
-      setDropUp(shouldDropUp);
-      setMaxHeight(Math.max(120, Math.min(224, Math.floor(available))));
-      setCoords({ left: rect.left, top: rect.bottom + 4, bottom: window.innerHeight - rect.top + 4 });
+    const update = () => {
+      const container = containerRef.current;
+      if (!container) return;
+      const next = measurePlacement(container);
+      if (samePlacement(lastRef.current, next)) return;
+      lastRef.current = next;
+      setPlacement(next);
     };
 
-    updatePlacement();
-    window.addEventListener("resize", updatePlacement);
-    window.addEventListener("scroll", updatePlacement, true);
-    return () => {
-      window.removeEventListener("resize", updatePlacement);
-      window.removeEventListener("scroll", updatePlacement, true);
-    };
+    update();
+    // Re-measure every frame while open. When the iPad keyboard opens, Safari scrolls the
+    // field into view with an animation and doesn't reliably fire scroll or resize events
+    // along the way, so measuring only on events leaves the list where the field used to be.
+    // Each frame is one getBoundingClientRect and no render unless something moved.
+    let frame = requestAnimationFrame(function follow() {
+      update();
+      frame = requestAnimationFrame(follow);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [open]);
 
-  return { containerRef, dropUp, maxHeight, coords };
+  return {
+    containerRef,
+    dropUp: placement?.dropUp ?? false,
+    maxHeight: placement?.maxHeight ?? 224,
+    coords: placement?.coords ?? null,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -217,11 +269,7 @@ export function ComboboxDropdown<T>({
   return createPortal(
     <div
       className={`ui fixed z-50 ${widthClassName} overflow-auto rounded-sm border border-line bg-canvas`}
-      style={{
-        left: coords.left,
-        maxHeight: `${maxHeight}px`,
-        ...(dropUp ? { bottom: coords.bottom } : { top: coords.top }),
-      }}
+      style={{ ...popoverPosition(coords, dropUp), maxHeight: `${maxHeight}px` }}
     >
       {options.length === 0 ? (
         <div className="px-2 py-1 text-xs text-muted">{emptyLabel}</div>
