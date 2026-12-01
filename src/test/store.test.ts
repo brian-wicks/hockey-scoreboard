@@ -609,6 +609,78 @@ describe("store", () => {
     expect(fetchMock).toHaveBeenCalled();
   });
 
+  describe("undoing clock changes", () => {
+    const stoppedAt = (timeRemaining: number) => ({
+      ...baseState,
+      clock: { ...baseState.clock, timeRemaining, isRunning: false, lastUpdate: Date.now() },
+    });
+
+    it("puts back the time a clock reset took away", async () => {
+      const { useStore } = await import("../store");
+      useStore.setState({ socket: socketMock as any, gameState: stoppedAt(7 * 60 * 1000), undoStack: [] });
+
+      useStore.getState().setClock(20 * 60 * 1000);
+      expect(useStore.getState().undoStack).toHaveLength(1);
+
+      // The server confirms the reset before Undo is pressed.
+      useStore.setState({ gameState: stoppedAt(20 * 60 * 1000) });
+      socketMock.emit.mockClear();
+      useStore.getState().undoLastUpdate();
+
+      expect(socketMock.emit).toHaveBeenCalledWith("setClock", 7 * 60 * 1000);
+      expect(socketMock.emit).not.toHaveBeenCalledWith("applyGamePatch", expect.anything(), expect.anything());
+      expect(useStore.getState().undoStack).toHaveLength(0);
+    });
+
+    it("keeps the time that has run since the change when the clock is running", async () => {
+      const { useStore } = await import("../store");
+      const running = (timeRemaining: number, lastUpdate: number) => ({
+        ...baseState,
+        clock: { ...baseState.clock, timeRemaining, isRunning: true, lastUpdate },
+      });
+      useStore.setState({ socket: socketMock as any, gameState: running(7 * 60 * 1000, Date.now()), undoStack: [], serverTimeOffsetMs: 0 });
+
+      useStore.getState().setClock(20 * 60 * 1000);
+      // 30 seconds later the clock shows 19:30.
+      useStore.setState({ gameState: running(20 * 60 * 1000, Date.now() - 30_000) });
+      socketMock.emit.mockClear();
+      useStore.getState().undoLastUpdate();
+
+      const [event, timeMs] = socketMock.emit.mock.calls[0];
+      expect(event).toBe("setClock");
+      expect(timeMs).toBeGreaterThan(6.5 * 60 * 1000 - 100);
+      expect(timeMs).toBeLessThanOrEqual(6.5 * 60 * 1000);
+    });
+
+    it("undoes a second added or taken off", async () => {
+      const { useStore } = await import("../store");
+      useStore.setState({ socket: socketMock as any, gameState: stoppedAt(60_000), undoStack: [] });
+
+      useStore.getState().clockIncrease();
+      useStore.setState({ gameState: stoppedAt(61_000) });
+      socketMock.emit.mockClear();
+      useStore.getState().undoLastUpdate();
+      expect(socketMock.emit).toHaveBeenCalledWith("setClock", 60_000);
+    });
+
+    it("takes back a move to the next period and its clock in one Undo", async () => {
+      const { useStore } = await import("../store");
+      const { transitionToPeriod } = await import("../utils/period");
+      useStore.setState({ socket: socketMock as any, gameState: { ...stoppedAt(0), period: "1st" }, undoStack: [] });
+
+      const state = useStore.getState();
+      transitionToPeriod(state.gameState!, "1st", "2nd", state.updateState, state.setClock);
+      expect(useStore.getState().undoStack).toHaveLength(1);
+
+      useStore.setState({ gameState: { ...useStore.getState().gameState!, clock: stoppedAt(20 * 60 * 1000).clock } });
+      socketMock.emit.mockClear();
+      useStore.getState().undoLastUpdate();
+
+      expect(useStore.getState().gameState?.period).toBe("1st");
+      expect(socketMock.emit).toHaveBeenCalledWith("setClock", 0);
+    });
+  });
+
   it("rolls back an optimistic shortcut update if the server save fails", async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 500, statusText: "Server Error" });
     vi.stubGlobal("fetch", fetchMock);

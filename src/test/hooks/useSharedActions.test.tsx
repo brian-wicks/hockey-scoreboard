@@ -270,7 +270,7 @@ describe("useSharedActions", () => {
       result.current.handleAction("nextPeriod");
     });
     expect(useStore.getState().gameState?.period).toBe("2nd");
-    expect(setClock).toHaveBeenCalledWith(20 * 60 * 1000);
+    expect(setClock).toHaveBeenCalledWith(20 * 60 * 1000, { joinLastUndo: true });
   });
 
   it("goes to previous period", () => {

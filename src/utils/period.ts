@@ -25,11 +25,13 @@ export function transitionToPeriod(
   currentPeriod: string,
   nextPeriod: string,
   updateState: (updates: Partial<GameState>) => void,
-  setClock: (timeMs: number) => void,
+  setClock: (timeMs: number, options?: { joinLastUndo?: boolean }) => void,
 ) {
   const nextClock = PERIOD_CLOCKS_MS[nextPeriod];
+  // Only a real change of period logs events, which is what puts a step on the undo list.
+  const changesPeriod = Boolean(currentPeriod) && currentPeriod !== nextPeriod;
 
-  if (currentPeriod && currentPeriod !== nextPeriod) {
+  if (changesPeriod) {
     const lastEvent = gameState.eventLog[gameState.eventLog.length - 1];
     const alreadyEnded =
       (gameState.clock.timeRemaining ?? 0) <= 0 ||
@@ -49,6 +51,7 @@ export function transitionToPeriod(
   }
 
   if (typeof nextClock === "number") {
-    setClock(nextClock);
+    // One Undo takes back the whole move to the next period, clock included.
+    setClock(nextClock, { joinLastUndo: changesPeriod });
   }
 }

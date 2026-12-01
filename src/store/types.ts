@@ -1,6 +1,13 @@
 import type { Socket } from "socket.io-client";
 import type { User } from "firebase/auth";
 import type { GamePatch } from "../utils/gamePatch";
+
+/**
+ * One press of Undo. The patch puts back the game's fields, scores and events. Clock changes
+ * aren't patches (the server runs the clock), so a step that changed the clock records how far
+ * it moved and Undo moves it back by that much from wherever it is by then.
+ */
+export type UndoStep = GamePatch & { clockDeltaMs?: number };
 import type { ServerTimeSample } from "../utils/clock";
 
 export interface Penalty {
@@ -212,7 +219,7 @@ export interface StoreState {
   keyboardShortcuts: KeyboardShortcut[];
   streamDeckConfig: StreamDeckConfig;
   /** The patch that reverses each undoable action, oldest first. */
-  undoStack: GamePatch[];
+  undoStack: UndoStep[];
   /** Changes sent to the server and not yet confirmed. */
   pendingPatches: { patch: GamePatch; sentAt: number }[];
 
@@ -249,7 +256,8 @@ export interface StoreState {
   stopClock: () => void;
   clockIncrease: () => void;
   clockDecrease: () => void;
-  setClock: (timeMs: number) => void;
+  /** With joinLastUndo, the change is undone together with the step before it. */
+  setClock: (timeMs: number, options?: { joinLastUndo?: boolean }) => void;
   updateShortcut: (index: number, shortcut: KeyboardShortcut) => void;
   resetShortcuts: () => void;
   loadShortcuts: () => Promise<void>;

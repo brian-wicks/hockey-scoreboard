@@ -28,6 +28,8 @@ interface TeamSelectStepProps {
    * choosing this one. */
   otherSelection?: { label: string; draft: TeamDraft };
   stepRef?: MutableRefObject<WizardStepHandle>;
+  /** What was chosen for this side last time the step was shown, when coming Back to it. */
+  initialDraft?: TeamDraft;
 }
 
 const DEFAULT_COLOR: Record<"home" | "away", string> = {
@@ -35,15 +37,20 @@ const DEFAULT_COLOR: Record<"home" | "away", string> = {
   away: "#ef4444",
 };
 
-export default function TeamSelectStep({ side, onConfirm, onBack, otherSelection, stepRef }: TeamSelectStepProps) {
-  const [mode, setMode] = useState<"library" | "create">("library");
-  const [identity, setIdentity] = useState<TeamIdentityDraft>({
-    name: "",
-    abbreviation: "",
-    logo: "",
-    color: DEFAULT_COLOR[side],
-  });
-  const [roster, setRoster] = useState<TeamPlayer[]>([]);
+export default function TeamSelectStep({ side, onConfirm, onBack, otherSelection, stepRef, initialDraft }: TeamSelectStepProps) {
+  // A team made here earlier reopens in Create new with everything entered. A library pick
+  // reopens on the library, where picking again is one tap.
+  const madeEarlier = initialDraft?.source === "new" ? initialDraft : undefined;
+  const [mode, setMode] = useState<"library" | "create">(madeEarlier ? "create" : "library");
+  const [identity, setIdentity] = useState<TeamIdentityDraft>(
+    madeEarlier?.identity ?? {
+      name: "",
+      abbreviation: "",
+      logo: "",
+      color: DEFAULT_COLOR[side],
+    },
+  );
+  const [roster, setRoster] = useState<TeamPlayer[]>(madeEarlier?.players ?? []);
 
   const sideLabel = side === "home" ? "Home" : "Away";
 

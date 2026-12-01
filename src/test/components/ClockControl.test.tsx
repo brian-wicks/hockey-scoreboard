@@ -124,6 +124,38 @@ describe("ClockControl Component", () => {
     fireEvent.keyDown(input, { key: "Enter" });
 
     expect(mockSet).toHaveBeenCalledWith(10 * 60 * 1000);
+    fireEvent.blur(input);
+    expect(mockSet).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the clock alone when Escape is pressed in the clock box", () => {
+    render(
+      <ClockControl
+        clock={baseClock}
+        period="1st"
+        startClock={mockStart}
+        stopClock={mockStop}
+        setClock={mockSet}
+        updateState={mockUpdate}
+        serverTimeOffsetMs={0}
+        overlayVisible={true}
+      />
+    );
+
+    fireEvent.click(screen.getByText("20:00"));
+    const input = screen.getByDisplayValue("20:00");
+    fireEvent.change(input, { target: { value: "10:00" } });
+    fireEvent.keyDown(input, { key: "Escape" });
+    fireEvent.blur(input);
+
+    expect(mockSet).not.toHaveBeenCalled();
+    expect(screen.queryByDisplayValue("10:00")).not.toBeInTheDocument();
+
+    // The next edit still applies.
+    fireEvent.click(screen.getByText("20:00"));
+    fireEvent.change(screen.getByDisplayValue("20:00"), { target: { value: "12:00" } });
+    fireEvent.keyDown(screen.getByDisplayValue("12:00"), { key: "Enter" });
+    expect(mockSet).toHaveBeenCalledWith(12 * 60 * 1000);
   });
 
   it("cancels the pending animation frame loop on unmount", () => {
@@ -183,7 +215,7 @@ describe("ClockControl Component", () => {
         period: next,
         eventLog: [expect.objectContaining({ type: "period_start", period: next })],
       });
-      expect(mockSet).toHaveBeenCalledWith(nextClock);
+      expect(mockSet).toHaveBeenCalledWith(nextClock, { joinLastUndo: true });
       expect(mockStart).not.toHaveBeenCalled();
     });
 

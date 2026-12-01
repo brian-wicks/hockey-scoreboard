@@ -110,6 +110,7 @@ export default function NewGameWizard({ isOpen, onClose, onStarted }: NewGameWiz
             <TeamSelectStep
               side="home"
               stepRef={stepRef}
+              initialDraft={homeDraft === EMPTY_DRAFT ? undefined : homeDraft}
               onConfirm={(draft) => {
                 setHomeDraft(draft);
                 setStep("away");
@@ -120,6 +121,7 @@ export default function NewGameWizard({ isOpen, onClose, onStarted }: NewGameWiz
             <TeamSelectStep
               side="away"
               stepRef={stepRef}
+              initialDraft={awayDraft === EMPTY_DRAFT ? undefined : awayDraft}
               onConfirm={(draft) => {
                 setAwayDraft(draft);
                 setStep("review");

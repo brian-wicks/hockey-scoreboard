@@ -71,4 +71,40 @@ describe("NewGameWizard", () => {
       expect(onStarted).toHaveBeenCalled();
     });
   });
+
+  it("keeps a home team made in the wizard when going back to it", async () => {
+    render(<NewGameWizard isOpen onClose={onClose} onStarted={onStarted} />);
+
+    fireEvent.click(screen.getByText("Create new"));
+    const nameInput = screen.getAllByDisplayValue("")[0];
+    fireEvent.change(nameInput, { target: { value: "Ice Wolves" } });
+    fireEvent.blur(nameInput);
+    fireEvent.click(screen.getByText("Add player"));
+    fireEvent.click(screen.getByText("Continue"));
+
+    expect(await screen.findByText("Away team")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Back"));
+
+    expect(await screen.findByText("Home team")).toBeInTheDocument();
+    expect(screen.getByText("Create new")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByDisplayValue("Ice Wolves")).toBeInTheDocument();
+    expect(screen.getByText("1 players")).toBeInTheDocument();
+  });
+
+  it("keeps the away team made in the wizard when going back from the review", async () => {
+    render(<NewGameWizard isOpen onClose={onClose} onStarted={onStarted} />);
+
+    fireEvent.click(await screen.findByText("Select"));
+    expect(await screen.findByText("Away team")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Create new"));
+    const nameInput = screen.getAllByDisplayValue("")[0];
+    fireEvent.change(nameInput, { target: { value: "Lakers" } });
+    fireEvent.blur(nameInput);
+    fireEvent.click(screen.getByText("Continue"));
+
+    expect(await screen.findByText("Review and start")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Back"));
+
+    expect(await screen.findByDisplayValue("Lakers")).toBeInTheDocument();
+  });
 });

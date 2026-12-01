@@ -48,7 +48,7 @@ const teamKey = (side: Side) => (side === "home" ? "homeTeam" : "awayTeam");
 // The timer moves on every clock tick, so a smaller gap than this is a tick, not an edit.
 const MIN_PENALTY_TIME_EDIT_MS = 1000;
 
-const newOpId = () => Math.random().toString(36).slice(2, 13);
+export const newOpId = () => Math.random().toString(36).slice(2, 13);
 const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const isEmpty = (value: object) => Object.keys(value).length === 0;
 
@@ -228,6 +228,9 @@ export function invertGamePatch(patch: GamePatch, before: GameState): GamePatch 
     if (teamPatch) inverse[side] = invertTeam(teamPatch, before[teamKey(side)], side, before.eventLog, events);
   }
   if (!isEmpty(events)) inverse.events = events;
+  // Undoing a move to the next period goes back to the period before, along with its clock
+  // (see transitionToPeriod). Other fields, like whether the overlay shows, aren't undone.
+  if (patch.fields && "period" in patch.fields) inverse.fields = { period: before.period };
   return inverse;
 }
 

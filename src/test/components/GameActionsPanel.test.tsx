@@ -57,7 +57,7 @@ describe("GameActionsPanel Component", () => {
     );
 
     // Should call setClock with 20 minutes (1200000ms)
-    expect(mockSetClock).toHaveBeenCalledWith(1200000);
+    expect(mockSetClock).toHaveBeenCalledWith(1200000, { joinLastUndo: true });
   });
 
   it("logs only the new period's start if the clock is already at 0", () => {

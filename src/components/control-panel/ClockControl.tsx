@@ -58,7 +58,14 @@ export default function ClockControl({
     transitionToPeriod(gameState, period, nextPeriod, updateState, setClock);
   };
 
+  // Enter, Escape and leaving the field can each close the box, and closing it can blur the
+  // field again, so only the first one counts. Otherwise Escape would still apply the time,
+  // and Enter could set the clock twice and leave two undo steps.
+  const editClosedRef = useRef(false);
+
   const handleSetClock = () => {
+    if (editClosedRef.current) return;
+    editClosedRef.current = true;
     const timeMs = parseTimeInputMs(editValue);
     if (timeMs !== null) {
       setClock(timeMs);
@@ -83,7 +90,14 @@ export default function ClockControl({
           className="text-7xl font-mono font-semibold tracking-tight leading-none h-[72px] box-content p-0 bg-canvas text-ink w-56 max-w-full text-center rounded-sm border border-ink"
           autoFocus
           onFocus={(e) => e.target.select()}
-          onKeyDown={(e) => e.key === "Enter" && handleSetClock()}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              handleSetClock();
+            } else if (e.key === "Escape") {
+              editClosedRef.current = true;
+              setEditMode(false);
+            }
+          }}
           onBlur={handleSetClock}
         />
       ) : (
@@ -97,6 +111,7 @@ export default function ClockControl({
             const minutes = Math.floor(totalSeconds / 60);
             const seconds = totalSeconds % 60;
             setEditValue(`${minutes}:${seconds.toString().padStart(2, "0")}`);
+            editClosedRef.current = false;
             setEditMode(true);
           }}
         >
