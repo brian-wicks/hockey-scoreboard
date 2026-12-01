@@ -26,6 +26,7 @@ import PenaltyItem from "./control-panel/PenaltyItem";
 import { ColorPicker } from "./control-panel/ui/ColorPicker";
 import OverlayVisibilityToggle from "./control-panel/ui/OverlayVisibilityToggle";
 import { Button, inputClass } from "./control-panel/ui/primitives";
+import { useConfirmClose, useModalKeyboard } from "../hooks/useModalKeyboard";
 import { getReadableTextColor } from "../utils/color";
 
 // Custom Ice Hockey Icons
@@ -165,14 +166,19 @@ interface EditModalProps {
 
 function EditModal({ button, index, onClose, onSave }: EditModalProps) {
   const [edited, setEdited] = useState<StreamDeckButton>({ ...button });
+  const { requestClose, discardDialog } = useConfirmClose(
+    () => JSON.stringify(edited) !== JSON.stringify(button),
+    onClose,
+  );
+  useModalKeyboard({ onSubmit: () => onSave(edited), onEscape: requestClose });
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-canvas duration-200" onClick={onClose} />
+      <div className="absolute inset-0 bg-canvas duration-200" onClick={requestClose} />
       <div className="relative w-full max-w-md bg-canvas border border-line rounded-sm overflow-hidden zoom-in duration-200">
         <div className="flex items-center justify-between p-4 border-b border-line">
           <h3 className="text-lg font-semibold">Edit button {index + 1}</h3>
-          <button onClick={onClose} className="p-1 hover:bg-surface rounded-sm transition-colors">
+          <button onClick={requestClose} className="p-1 hover:bg-surface rounded-sm transition-colors" aria-label="Close">
             <X size={20} />
           </button>
         </div>
@@ -280,7 +286,7 @@ function EditModal({ button, index, onClose, onSave }: EditModalProps) {
         </div>
 
         <div className="p-4 bg-canvas border-t border-line flex gap-3">
-          <Button onClick={onClose} variant="secondary" className="flex-1">
+          <Button onClick={requestClose} variant="secondary" className="flex-1">
             Cancel
           </Button>
           <Button onClick={() => onSave(edited)} variant="primary" className="flex-1">
@@ -288,6 +294,7 @@ function EditModal({ button, index, onClose, onSave }: EditModalProps) {
           </Button>
         </div>
       </div>
+      {discardDialog}
     </div>
   );
 }

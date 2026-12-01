@@ -1,5 +1,6 @@
 import { ReactNode } from "react";
 import { Button, ButtonVariant } from "./primitives";
+import { useModalKeyboard } from "../../../hooks/useModalKeyboard";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -25,6 +26,9 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  // Escape cancels. Enter is left to whichever button has focus, so it can't confirm by accident.
+  useModalKeyboard({ onEscape: onCancel, enabled: open });
+
   if (!open) return null;
 
   // Callers must render this outside any overflow-hidden ancestor, which would clip it.

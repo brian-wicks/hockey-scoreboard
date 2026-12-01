@@ -1,9 +1,17 @@
-import { useState } from "react";
+import { MutableRefObject, useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { SavedTeam, TeamPlayer } from "../../store";
 import { Button, insetClass } from "../control-panel/ui/primitives";
 import TeamEditorFields, { TeamIdentityDraft } from "../team/TeamEditorFields";
 import TeamLibraryGrid from "../team/TeamLibraryGrid";
+
+/** What the wizard needs from the current step to handle Enter and Escape. */
+export interface WizardStepHandle {
+  /** Runs the step's main button, or is missing when the step has no single one. */
+  submit?: () => void;
+  /** Something has been typed or added in this step. */
+  dirty: boolean;
+}
 
 export interface TeamDraft {
   source: "library" | "new";
@@ -19,6 +27,7 @@ interface TeamSelectStepProps {
    * summary at the top so it stays clear which team was already picked while
    * choosing this one. */
   otherSelection?: { label: string; draft: TeamDraft };
+  stepRef?: MutableRefObject<WizardStepHandle>;
 }
 
 const DEFAULT_COLOR: Record<"home" | "away", string> = {
@@ -26,7 +35,7 @@ const DEFAULT_COLOR: Record<"home" | "away", string> = {
   away: "#ef4444",
 };
 
-export default function TeamSelectStep({ side, onConfirm, onBack, otherSelection }: TeamSelectStepProps) {
+export default function TeamSelectStep({ side, onConfirm, onBack, otherSelection, stepRef }: TeamSelectStepProps) {
   const [mode, setMode] = useState<"library" | "create">("library");
   const [identity, setIdentity] = useState<TeamIdentityDraft>({
     name: "",
@@ -37,6 +46,19 @@ export default function TeamSelectStep({ side, onConfirm, onBack, otherSelection
   const [roster, setRoster] = useState<TeamPlayer[]>([]);
 
   const sideLabel = side === "home" ? "Home" : "Away";
+
+  useEffect(() => {
+    if (!stepRef) return;
+    stepRef.current = {
+      submit: mode === "create" ? handleCreateContinue : undefined,
+      dirty:
+        identity.name !== "" ||
+        identity.abbreviation !== "" ||
+        identity.logo !== "" ||
+        identity.color !== DEFAULT_COLOR[side] ||
+        roster.length > 0,
+    };
+  });
 
   const handleLibrarySelect = (entry: SavedTeam) => {
     onConfirm({

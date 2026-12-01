@@ -29,7 +29,10 @@ export function ColorPicker({ value, onChange, className, label = "Color" }: Col
       setOpen(false);
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key !== "Escape") return;
+      // Tells a surrounding modal this Escape only closed the picker.
+      e.preventDefault();
+      setOpen(false);
     };
     document.addEventListener("pointerdown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);

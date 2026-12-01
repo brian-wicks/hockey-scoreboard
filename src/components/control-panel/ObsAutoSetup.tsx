@@ -34,7 +34,13 @@ async function obsRequest(method: "GET" | "POST" | "DELETE", path = "", body?: o
 }
 
 /** One-click OBS setup in the desktop app (see src/server/obsLink.ts). */
-export default function ObsAutoSetup({ onSetUpByHand }: { onSetUpByHand: () => void }) {
+interface ObsAutoSetupProps {
+  onSetUpByHand: () => void;
+  /** Called with true while the form holds a port or password that hasn't been used yet. */
+  onDirtyChange?: (dirty: boolean) => void;
+}
+
+export default function ObsAutoSetup({ onSetUpByHand, onDirtyChange }: ObsAutoSetupProps) {
   const [status, setStatus] = useState<ObsStatus | null>(null);
   const [port, setPort] = useState("4455");
   const [password, setPassword] = useState("");
@@ -85,6 +91,11 @@ export default function ObsAutoSetup({ onSetUpByHand }: { onSetUpByHand: () => v
   };
 
   const showForm = status !== null && (!status.connected || editing);
+  const dirty = showForm && (password !== "" || port !== String(status.port));
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
 
   return (
     <div className="space-y-4">

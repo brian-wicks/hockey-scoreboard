@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useStore } from "../store";
 import { useSharedActions } from "./useSharedActions";
+import { isModalOpen } from "./useModalKeyboard";
 
 export function useKeyboardShortcuts(isActive: boolean) {
   const { gameState, keyboardShortcuts } = useStore();
@@ -10,6 +11,9 @@ export function useKeyboardShortcuts(isActive: boolean) {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Only trigger shortcuts when the controls tab is active or streamdeck is active
       if (!isActive) return;
+
+      // Keys pressed in a modal belong to the modal.
+      if (isModalOpen()) return;
 
       // Don't trigger shortcuts if typing in an input
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {

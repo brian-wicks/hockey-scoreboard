@@ -4,6 +4,7 @@ import { useStore } from "../../store";
 import { getBaseUrl, isLocalMode } from "../../lib/localMode";
 import ObsAutoSetup from "./ObsAutoSetup";
 import { Button, insetClass } from "./ui/primitives";
+import { useConfirmClose, useModalKeyboard } from "../../hooks/useModalKeyboard";
 
 interface OBSSetupGuideProps {
   isOpen: boolean;
@@ -19,6 +20,7 @@ export default function OBSSetupGuide({ isOpen, onClose }: OBSSetupGuideProps) {
   const [copied, setCopied] = useState(false);
   // The desktop app can set up OBS itself, so it starts there and keeps the steps for doing it by hand.
   const [byHand, setByHand] = useState(!isLocalMode());
+  const [obsFormDirty, setObsFormDirty] = useState(false);
   const hasMarkedSeenRef = useRef(false);
 
   const baseUrl = getBaseUrl().replace(/\/+$/, "");
@@ -64,13 +66,17 @@ export default function OBSSetupGuide({ isOpen, onClose }: OBSSetupGuideProps) {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  // The one-click form only counts while it's showing; the steps by hand have nothing to lose.
+  const { requestClose, discardDialog } = useConfirmClose(() => !byHand && obsFormDirty, handleClose);
+  useModalKeyboard({ enabled: isOpen, onEscape: requestClose });
+
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
       <div
         className="absolute inset-0 bg-ink/60 duration-200"
-        onClick={handleClose}
+        onClick={requestClose}
       />
 
       <div className="relative w-full max-w-lg bg-canvas border border-line rounded-sm duration-200 overflow-hidden">
@@ -80,15 +86,16 @@ export default function OBSSetupGuide({ isOpen, onClose }: OBSSetupGuideProps) {
             Set up in OBS
           </h2>
           <button
-            onClick={handleClose}
+            onClick={requestClose}
             className="p-2 text-muted hover:text-ink hover:bg-surface rounded-sm transition-colors"
+            aria-label="Close"
           >
             <X size={20} />
           </button>
         </div>
 
         <div className="p-4 sm:p-6 space-y-4 min-h-[220px]">
-          {!byHand && <ObsAutoSetup onSetUpByHand={() => setByHand(true)} />}
+          {!byHand && <ObsAutoSetup onSetUpByHand={() => setByHand(true)} onDirtyChange={setObsFormDirty} />}
 
           {byHand && step === 0 && (
             <div className="space-y-4">
@@ -200,7 +207,7 @@ export default function OBSSetupGuide({ isOpen, onClose }: OBSSetupGuideProps) {
                   <ChevronRight size={16} />
                 </Button>
               ) : (
-                <Button onClick={handleClose} variant="primary">
+                <Button onClick={requestClose} variant="primary">
                   Done
                 </Button>
               )}
@@ -208,12 +215,13 @@ export default function OBSSetupGuide({ isOpen, onClose }: OBSSetupGuideProps) {
           </div>
         ) : (
           <div className="flex justify-end p-4 sm:p-6 border-t border-line">
-            <Button onClick={handleClose} variant="primary">
+            <Button onClick={requestClose} variant="primary">
               Done
             </Button>
           </div>
         )}
       </div>
+      {discardDialog}
     </div>
   );
 }

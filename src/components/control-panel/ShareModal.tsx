@@ -4,6 +4,7 @@ import { useStore } from "../../store";
 import { getBaseUrl, isLocalMode } from "../../lib/localMode";
 import { isValidShareName, normalizeShareName } from "../../lib/shareNames";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
+import { useConfirmClose, useModalKeyboard } from "../../hooks/useModalKeyboard";
 import { Button, inputClass } from "./ui/primitives";
 import ShareLinkRow from "./ShareLinkRow";
 import SecondOperatorSection from "./SecondOperatorSection";
@@ -155,6 +156,12 @@ export default function ShareModal({ isOpen, onClose }: ShareModalProps) {
             setNameInput(event.target.value);
             setNameError(null);
           }}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || isGeneratingShare) return;
+            event.preventDefault();
+            if (!shareId) createLinks();
+            else if (typedName && typedName !== shareId) saveName();
+          }}
           placeholder="newcastle-wildcats"
           autoCapitalize="none"
           spellCheck={false}
@@ -180,6 +187,13 @@ export default function ShareModal({ isOpen, onClose }: ShareModalProps) {
     }
   }, [isOpen]);
 
+  // A link name typed but not saved counts as entered data.
+  const { requestClose, discardDialog } = useConfirmClose(
+    () => typedName !== (shareId ? normalizeShareName(nameForShareId(shareId)) : ""),
+    onClose,
+  );
+  useModalKeyboard({ enabled: isOpen, onEscape: requestClose });
+
   if (!isOpen) return null;
 
   return (
@@ -187,7 +201,7 @@ export default function ShareModal({ isOpen, onClose }: ShareModalProps) {
       {/* Backdrop */}
       <div 
         className="absolute inset-0 bg-ink/60 duration-200"
-        onClick={onClose}
+        onClick={requestClose}
       />
       
       {/* Modal Content */}
@@ -198,8 +212,9 @@ export default function ShareModal({ isOpen, onClose }: ShareModalProps) {
             Share scoreboard
           </h2>
           <button
-            onClick={onClose}
+            onClick={requestClose}
             className="p-2 text-muted hover:text-ink hover:bg-surface rounded-sm transition-colors"
+            aria-label="Close"
           >
             <X size={20} />
           </button>
@@ -263,6 +278,7 @@ export default function ShareModal({ isOpen, onClose }: ShareModalProps) {
         onConfirm={() => void claimName(typedName)}
         onCancel={() => setIsConfirmingName(false)}
       />
+      {discardDialog}
     </div>
   );
 }

@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { TeamState, useStore } from "../../store";
-import TeamSelectStep, { TeamDraft } from "./TeamSelectStep";
+import TeamSelectStep, { TeamDraft, WizardStepHandle } from "./TeamSelectStep";
+import { useConfirmClose, useModalKeyboard } from "../../hooks/useModalKeyboard";
 import ReviewStep from "./ReviewStep";
 
 interface NewGameWizardProps {
@@ -34,6 +35,7 @@ export default function NewGameWizard({ isOpen, onClose, onStarted }: NewGameWiz
   const [homeDraft, setHomeDraft] = useState<TeamDraft>(EMPTY_DRAFT);
   const [awayDraft, setAwayDraft] = useState<TeamDraft>(EMPTY_DRAFT);
   const [starting, setStarting] = useState(false);
+  const stepRef = useRef<WizardStepHandle>({ dirty: false });
 
   useEffect(() => {
     if (!isOpen) return;
@@ -42,6 +44,26 @@ export default function NewGameWizard({ isOpen, onClose, onStarted }: NewGameWiz
     setAwayDraft(EMPTY_DRAFT);
     setStarting(false);
   }, [isOpen]);
+
+  // A team already chosen or made counts as entered data, as does anything typed in this step.
+  const { requestClose, discardDialog } = useConfirmClose(
+    () => step !== "home" || homeDraft !== EMPTY_DRAFT || stepRef.current.dirty,
+    onClose,
+  );
+  const close = () => {
+    if (!starting) requestClose();
+  };
+  useModalKeyboard({
+    enabled: isOpen,
+    onSubmit: () => {
+      if (step === "review") {
+        if (!starting) void handleStart();
+      } else {
+        stepRef.current.submit?.();
+      }
+    },
+    onEscape: close,
+  });
 
   if (!isOpen) return null;
 
@@ -75,7 +97,7 @@ export default function NewGameWizard({ isOpen, onClose, onStarted }: NewGameWiz
             New game
           </h2>
           <button
-            onClick={onClose}
+            onClick={close}
             className="p-2 text-muted hover:text-ink hover:bg-surface rounded-sm transition-colors"
             aria-label="Close"
           >
@@ -87,6 +109,7 @@ export default function NewGameWizard({ isOpen, onClose, onStarted }: NewGameWiz
           {step === "home" && (
             <TeamSelectStep
               side="home"
+              stepRef={stepRef}
               onConfirm={(draft) => {
                 setHomeDraft(draft);
                 setStep("away");
@@ -96,6 +119,7 @@ export default function NewGameWizard({ isOpen, onClose, onStarted }: NewGameWiz
           {step === "away" && (
             <TeamSelectStep
               side="away"
+              stepRef={stepRef}
               onConfirm={(draft) => {
                 setAwayDraft(draft);
                 setStep("review");
@@ -115,6 +139,7 @@ export default function NewGameWizard({ isOpen, onClose, onStarted }: NewGameWiz
           )}
         </div>
       </div>
+      {discardDialog}
     </div>
   );
 }

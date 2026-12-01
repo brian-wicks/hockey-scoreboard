@@ -3,6 +3,7 @@ import { FileUp, X } from "lucide-react";
 import { useStore } from "../../store";
 import { ImportedTeam, parseTeamsFile } from "../../utils/teamFile";
 import { Button } from "../control-panel/ui/primitives";
+import { useConfirmClose, useModalKeyboard } from "../../hooks/useModalKeyboard";
 
 interface TeamImportModalProps {
   onClose: () => void;
@@ -77,9 +78,22 @@ export default function TeamImportModal({ onClose }: TeamImportModalProps) {
     setResult({ imported, failed });
   };
 
+  // Files chosen but not imported yet count as entered data.
+  const { requestClose, discardDialog } = useConfirmClose(() => teams.length > 0, onClose);
+  const close = () => {
+    if (!importing) requestClose();
+  };
+  useModalKeyboard({
+    onSubmit: () => {
+      if (result) onClose();
+      else if (!importing && teamsToImport.length > 0) void handleImport();
+    },
+    onEscape: close,
+  });
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
-      <div className="absolute inset-0 bg-ink/60" onClick={importing ? undefined : onClose} />
+      <div className="absolute inset-0 bg-ink/60" onClick={close} />
       <div
         role="dialog"
         aria-modal="true"
@@ -91,7 +105,7 @@ export default function TeamImportModal({ onClose }: TeamImportModalProps) {
             Import teams
           </h2>
           <button
-            onClick={onClose}
+            onClick={close}
             disabled={importing}
             className="p-2 text-muted hover:text-ink hover:bg-surface rounded-sm transition-colors disabled:cursor-not-allowed"
             aria-label="Close"
@@ -179,7 +193,7 @@ export default function TeamImportModal({ onClose }: TeamImportModalProps) {
                 Importing {progress.current} of {progress.total}...
               </span>
             )}
-            <Button onClick={onClose} disabled={importing}>
+            <Button onClick={close} disabled={importing}>
               {result ? "Done" : "Cancel"}
             </Button>
             {!result && (
@@ -190,6 +204,7 @@ export default function TeamImportModal({ onClose }: TeamImportModalProps) {
           </div>
         </div>
       </div>
+      {discardDialog}
     </div>
   );
 }
