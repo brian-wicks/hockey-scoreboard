@@ -33,7 +33,11 @@ export const useStore = create<StoreState>()((...args) => ({
   operatorId: null,
   operatorAuth: { status: "needs-pin" },
   savedGames: [],
+  savedGamesStatus: "loading",
   teamLibrary: [],
+  notice: null,
+  showNotice: (notice) => args[0]({ notice }),
+  dismissNotice: () => args[0]({ notice: null }),
   activeGameId: undefined,
 
   ...createAuthActions(...args),

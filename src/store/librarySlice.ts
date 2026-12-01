@@ -7,6 +7,8 @@ type LibraryActions = Pick<
   "loadSavedGames" | "openGame" | "deleteGame" | "startNewGame" | "loadTeamLibrary" | "saveTeamToLibrary" | "deleteTeamFromLibrary"
 >;
 
+const OPEN_GAME_TIMEOUT_MS = 15_000;
+
 /** Saved games and the team library. */
 export const createLibraryActions: StateCreator<StoreState, [], [], LibraryActions> = (set, get) => ({
   loadSavedGames: async () => {
@@ -15,6 +17,8 @@ export const createLibraryActions: StateCreator<StoreState, [], [], LibraryActio
       console.warn("loadSavedGames called but no user is logged in");
       return;
     }
+    // Keep showing the list already loaded while refreshing it.
+    if (get().savedGamesStatus !== "loaded") set({ savedGamesStatus: "loading" });
     try {
       const token = await user.getIdToken();
       const apiUrl = apiBaseUrl();
@@ -24,31 +28,49 @@ export const createLibraryActions: StateCreator<StoreState, [], [], LibraryActio
       if (!response.ok) {
         const errorText = await response.text();
         console.error(`Failed to load saved games: ${response.status} ${response.statusText}`, errorText);
+        set({ savedGamesStatus: "failed" });
         return;
       }
       const data = await response.json();
       if (Array.isArray(data)) {
-        set({ savedGames: data });
+        set({ savedGames: data, savedGamesStatus: "loaded" });
       } else {
         console.error("Received non-array response for saved games:", data);
+        set({ savedGamesStatus: "failed" });
       }
     } catch (error) {
       console.error("Failed to load saved games:", error);
+      set({ savedGamesStatus: "failed" });
     }
   },
 
   openGame: async (id: string) => {
     const { socket } = get();
-    if (!socket) return;
+    if (!socket) {
+      get().showNotice("Couldn't open the game because the app isn't connected. Wait for it to reconnect, then try again.");
+      return false;
+    }
     set({ pendingPatches: [] });
-    await new Promise<void>((resolve) => {
+    return new Promise<boolean>((resolve) => {
+      let settled = false;
+      // Socket.IO holds the request while disconnected, so don't wait on it forever.
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        get().showNotice("The game is taking a long time to open. Check the connection and try again.");
+        resolve(false);
+      }, OPEN_GAME_TIMEOUT_MS);
       socket.emit("openGame", id, (result: { ok: boolean; error?: string }) => {
+        clearTimeout(timer);
+        // Even after the timeout, a game that did open mustn't keep the last game's undo steps.
+        if (result?.ok) set({ undoStack: [] });
+        if (settled) return;
+        settled = true;
         if (!result?.ok) {
           console.error(`Failed to open game ${id}:`, result?.error);
-        } else {
-          set({ undoStack: [] });
+          get().showNotice("Couldn't open the game. Refresh the list and try again.");
         }
-        resolve();
+        resolve(Boolean(result?.ok));
       });
     });
   },
@@ -68,9 +90,11 @@ export const createLibraryActions: StateCreator<StoreState, [], [], LibraryActio
       } else {
         const errorText = await response.text();
         console.error(`Failed to delete game: ${response.status} ${response.statusText}`, errorText);
+        get().showNotice("Couldn't delete the game. Try again.");
       }
     } catch (error) {
       console.error("Failed to delete game:", error);
+      get().showNotice("Couldn't delete the game. Check the connection and try again.");
     }
   },
 

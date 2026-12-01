@@ -619,6 +619,54 @@ describe("store", () => {
     const shortcut: KeyboardShortcut = { key: "Z", action: "toggleClock", description: "Toggle clock" };
     await useStore.getState().updateShortcut(0, shortcut);
     expect(useStore.getState().keyboardShortcuts).toEqual(previousShortcuts);
+    expect(useStore.getState().notice).toMatch(/Couldn't save the keyboard shortcut/);
+  });
+
+  it("rolls back a Stream Deck button and says so when the save fails", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    const { useStore } = await import("../store");
+
+    useStore.setState({ user: mockUser as any });
+    const previousConfig = useStore.getState().streamDeckConfig;
+    await useStore.getState().updateStreamDeckButton(0, { ...previousConfig.buttons[0], label: "Changed" });
+
+    expect(useStore.getState().streamDeckConfig).toEqual(previousConfig);
+    expect(useStore.getState().notice).toMatch(/Couldn't save the Stream Deck button/);
+  });
+
+  it("tells the operator when a saved game can't be deleted", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 500, statusText: "Server Error", text: () => Promise.resolve("") }));
+    const { useStore } = await import("../store");
+
+    useStore.setState({ user: mockUser as any });
+    await useStore.getState().deleteGame("game-1");
+
+    expect(useStore.getState().notice).toBe("Couldn't delete the game. Try again.");
+  });
+
+  it("records whether the saved games list loaded", async () => {
+    const { useStore } = await import("../store");
+    useStore.setState({ user: mockUser as any });
+    expect(useStore.getState().savedGamesStatus).toBe("loading");
+
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    await useStore.getState().loadSavedGames();
+    expect(useStore.getState().savedGamesStatus).toBe("failed");
+
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve([]) }));
+    await useStore.getState().loadSavedGames();
+    expect(useStore.getState().savedGamesStatus).toBe("loaded");
+  });
+
+  it("resolves openGame false with a notice when the server refuses", async () => {
+    const { useStore } = await import("../store");
+    useStore.setState({ socket: socketMock as any });
+    socketMock.emit.mockImplementation((event: string, ...args: any[]) => {
+      if (event === "openGame") args[args.length - 1]?.({ ok: false, error: "Game not found" });
+    });
+
+    await expect(useStore.getState().openGame("missing")).resolves.toBe(false);
+    expect(useStore.getState().notice).toMatch(/Couldn't open the game/);
   });
 
   it("loads shortcuts and fills missing defaults", async () => {

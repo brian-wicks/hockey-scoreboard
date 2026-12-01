@@ -32,7 +32,7 @@ describe("Dashboard", () => {
       teamLibrary: [],
       loadSavedGames: vi.fn().mockResolvedValue(undefined),
       loadTeamLibrary: vi.fn().mockResolvedValue(undefined),
-      openGame: vi.fn(),
+      openGame: vi.fn().mockResolvedValue(true),
       deleteGame: vi.fn(),
       startNewGame: vi.fn(),
       saveTeamToLibrary: vi.fn(),

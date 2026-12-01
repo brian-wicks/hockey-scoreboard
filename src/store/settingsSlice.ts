@@ -42,6 +42,7 @@ export const createSettingsActions: StateCreator<StoreState, [], [], SettingsAct
       // revert only on the next reload, with no indication anything went wrong.
       console.error("Failed to save shortcuts:", error);
       set({ keyboardShortcuts: previousShortcuts });
+      get().showNotice("Couldn't save the keyboard shortcut, so it's back to how it was. Check the connection and try again.");
     }
   },
 
@@ -71,6 +72,7 @@ export const createSettingsActions: StateCreator<StoreState, [], [], SettingsAct
     } catch (error) {
       console.error("Failed to reset shortcuts:", error);
       set({ keyboardShortcuts: previousShortcuts });
+      get().showNotice("Couldn't reset the keyboard shortcuts. Check the connection and try again.");
     }
   },
 
@@ -122,6 +124,7 @@ export const createSettingsActions: StateCreator<StoreState, [], [], SettingsAct
     } catch (error) {
       console.error("Failed to save Stream Deck config:", error);
       set({ streamDeckConfig: previousConfig });
+      get().showNotice("Couldn't save the Stream Deck button, so it's back to how it was. Check the connection and try again.");
     }
   },
 

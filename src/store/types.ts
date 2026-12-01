@@ -226,7 +226,13 @@ export interface StoreState {
   operatorId: string | null;
   operatorAuth: OperatorAuth;
   savedGames: { id: string; name: string; createdAt: number; updatedAt: number }[];
+  /** "failed" means the last load didn't work, so an empty savedGames says nothing. */
+  savedGamesStatus: "loading" | "loaded" | "failed";
   teamLibrary: SavedTeam[];
+  /** A problem to show the operator, such as a save that didn't reach the server. */
+  notice: string | null;
+  showNotice: (message: string) => void;
+  dismissNotice: () => void;
   // undefined = not yet known (still connecting); null = known to have no game open.
   activeGameId: string | null | undefined;
 
@@ -252,7 +258,8 @@ export interface StoreState {
 
   // Game Management Actions
   loadSavedGames: () => Promise<void>;
-  openGame: (id: string) => Promise<void>;
+  /** Resolves true once the game is open. */
+  openGame: (id: string) => Promise<boolean>;
   deleteGame: (id: string) => Promise<void>;
   startNewGame: (teams?: { homeTeam: TeamState; awayTeam: TeamState }) => Promise<void>;
 

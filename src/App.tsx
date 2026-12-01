@@ -7,6 +7,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AlertCircle } from 'lucide-react';
 import AppFooter from './components/AppFooter';
+import AppNotice from './components/AppNotice';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { createLocalUser, isLocalMode } from './lib/localMode';
 import { auth } from './lib/firebase';
@@ -176,6 +177,8 @@ function AppRoutes() {
         </Routes>
       </Suspense>
       {showFooter && <AppFooter />}
+      {/* Kept off the broadcast screens, which OBS and the rink screen show as they are. */}
+      {!isBroadcastRoute && <AppNotice />}
     </>
   );
 }

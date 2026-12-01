@@ -41,7 +41,7 @@ export const createAuthActions: StateCreator<StoreState, [], [], AuthActions> = 
       stopWatchingConnection();
       if (auth) await signOut(auth);
       resetInitialized();
-      set({ user: null, gameState: null, serverGameState: null, socket: null, isViewer: false, shareId: null, authError: null, savedGames: [], teamLibrary: [], undoStack: [], pendingPatches: [], activeGameId: undefined });
+      set({ user: null, gameState: null, serverGameState: null, socket: null, isViewer: false, shareId: null, authError: null, savedGames: [], savedGamesStatus: "loading", notice: null, teamLibrary: [], undoStack: [], pendingPatches: [], activeGameId: undefined });
     } catch (error) {
       console.error("Logout failed:", error);
     }

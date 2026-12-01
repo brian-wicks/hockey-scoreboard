@@ -14,7 +14,7 @@ interface PendingDelete {
 }
 
 export default function SavedGamesList({ onOpened }: SavedGamesListProps) {
-  const { savedGames, activeGameId, openGame, deleteGame, loadSavedGames } = useStore();
+  const { savedGames, savedGamesStatus, activeGameId, openGame, deleteGame, loadSavedGames } = useStore();
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
 
   useEffect(() => {
@@ -56,9 +56,30 @@ export default function SavedGamesList({ onOpened }: SavedGamesListProps) {
         <div className="divide-y divide-line max-h-[500px] overflow-y-auto">
           {games.length === 0 ? (
             <div className="p-8 text-center">
-                            <p className="text-sm text-muted">No saved games yet.</p>
+              {savedGamesStatus === "failed" ? (
+                <div role="alert" className="flex flex-col items-center gap-2">
+                  <p className="text-sm text-danger">Couldn't load your saved games.</p>
+                  <button
+                    onClick={() => loadSavedGames()}
+                    className="text-sm font-semibold underline rounded-sm hover:no-underline"
+                  >
+                    Try again
+                  </button>
+                </div>
+              ) : savedGamesStatus === "loading" ? (
+                <p role="status" className="text-sm text-muted">Loading saved games...</p>
+              ) : (
+                <p className="text-sm text-muted">No saved games yet.</p>
+              )}
             </div>
           ) : (
+            <>
+              {savedGamesStatus === "failed" && (
+                <p role="alert" className="px-4 py-2 text-xs text-danger">
+                  Couldn't refresh the list, so it may be out of date.
+                </p>
+              )}
+              {
             games.map((game) => {
               const isActive = game.id === activeGameId;
               return (
@@ -76,9 +97,9 @@ export default function SavedGamesList({ onOpened }: SavedGamesListProps) {
                   </div>
                   <div className="flex items-center gap-2">
                     <button
-                      onClick={() => {
-                        openGame(game.id);
-                        onOpened?.();
+                      onClick={async () => {
+                        // Stay on the list if the game didn't open; the notice says why.
+                        if (await openGame(game.id)) onOpened?.();
                       }}
                       className="p-2 text-ink hover:text-canvas hover:bg-action-hover rounded-sm transition-colors"
                       title="Open game"
@@ -97,7 +118,8 @@ export default function SavedGamesList({ onOpened }: SavedGamesListProps) {
                   </div>
                 </div>
               );
-            })
+            })}
+            </>
           )}
         </div>
       </div>
