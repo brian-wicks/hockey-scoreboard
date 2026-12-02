@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GameEvent, GameState } from "../../store";
 import GoalReviewPanel from "../../components/control-panel/GoalReviewPanel";
 
@@ -42,6 +42,83 @@ const baseState: GameState = {
 };
 
 describe("GoalReviewPanel", () => {
+  const goalLog: GameEvent[] = [
+    { id: "g1", type: "goal", team: "home", period: "1st", clockTime: "19:00", scorer: "John Doe", assist1: "A1", assist2: "A2", createdAt: 1 },
+  ];
+
+  afterEach(() => vi.useRealTimers());
+
+  it("shows the goal on the stream alone for 10 seconds", () => {
+    vi.useFakeTimers({ now: 1_000 });
+    const updateState = vi.fn();
+    render(<GoalReviewPanel team="home" gameState={baseState} eventLog={goalLog} rosterPlayers={[]} updateState={updateState} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Show on stream (10s)" }));
+
+    expect(updateState).toHaveBeenCalledWith({
+      streamGoalHighlight: { team: "home", scorer: "John Doe", assist1: "A1", assist2: "A2", expiresAt: 11_000 },
+    });
+  });
+
+  it("times each screen from its own button press", () => {
+    vi.useFakeTimers({ now: 1_000 });
+    const updateState = vi.fn();
+    const stream = { team: "home" as const, scorer: "John Doe", assist1: "A1", assist2: "A2", expiresAt: 11_000 };
+    const panel = (state: Partial<GameState>) => (
+      <GoalReviewPanel team="home" gameState={{ ...baseState, ...state }} eventLog={goalLog} rosterPlayers={[]} updateState={updateState} />
+    );
+    const { rerender } = render(panel({ streamGoalHighlight: stream }));
+
+    // Six seconds into the stream's goal, the jumbotron's starts with a full 10 seconds.
+    act(() => vi.advanceTimersByTime(6_000));
+    fireEvent.click(screen.getByRole("button", { name: "Show on jumbotron (10s)" }));
+    const jumbotron = { ...stream, expiresAt: 17_000 };
+    expect(updateState).toHaveBeenLastCalledWith({ jumbotronGoalHighlight: jumbotron });
+    rerender(panel({ streamGoalHighlight: stream, jumbotronGoalHighlight: jumbotron }));
+
+    // The stream's ends on time and the jumbotron's keeps going.
+    act(() => vi.advanceTimersByTime(4_100));
+    expect(screen.getByRole("button", { name: "Show on stream (10s)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hide from jumbotron" })).toBeInTheDocument();
+
+    act(() => vi.advanceTimersByTime(6_000));
+    expect(screen.getByRole("button", { name: "Show on jumbotron (10s)" })).toBeInTheDocument();
+  });
+
+  it("offers to hide each screen's goal separately", () => {
+    vi.useFakeTimers({ now: 1_000 });
+    const shown = { team: "home" as const, scorer: "John Doe", assist1: "A1", assist2: "A2", expiresAt: 5_000 };
+    const updateState = vi.fn();
+    render(
+      <GoalReviewPanel
+        team="home"
+        gameState={{ ...baseState, streamGoalHighlight: shown }}
+        eventLog={goalLog}
+        rosterPlayers={[]}
+        updateState={updateState}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: /show on jumbotron/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Hide from stream" }));
+    expect(updateState).toHaveBeenCalledWith({ streamGoalHighlight: null });
+  });
+
+  it("only offers the jumbotron while the clock is stopped", () => {
+    render(
+      <GoalReviewPanel
+        team="home"
+        gameState={{ ...baseState, serverTime: 1_000, clock: { ...baseState.clock, isRunning: true } }}
+        eventLog={goalLog}
+        rosterPlayers={[]}
+        updateState={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: /show on jumbotron/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /show on stream/i })).toBeEnabled();
+  });
+
   it("shows the goal without touching the operator's lower third", () => {
     const updateState = vi.fn();
     const eventLog: GameEvent[] = [
@@ -68,7 +145,7 @@ describe("GoalReviewPanel", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /show on jumbotron/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Show on jumbotron (10s)" }));
 
     expect(updateState).toHaveBeenCalledWith({
       jumbotronGoalHighlight: expect.objectContaining({

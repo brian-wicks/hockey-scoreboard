@@ -158,14 +158,27 @@ describe("Overlay Component", () => {
     expect(screen.getByText("10 - 2:00")).toBeInTheDocument();
   });
   
+  it("leaves a goal sent only to the jumbotron off the stream", () => {
+    vi.spyOn(Date, "now").mockReturnValue(1_000);
+    vi.mocked(useStore).mockReturnValue({
+      gameState: { ...baseGameState, jumbotronGoalHighlight: { team: "home", scorer: "17 Jordan Miller", expiresAt: 16_000 } },
+      ensureInitialized: vi.fn(),
+      updateState: vi.fn(),
+      serverTimeOffsetMs: 0,
+    } as any);
+
+    render(<Overlay />);
+    expect(screen.queryByText(/Jordan Miller/)).not.toBeInTheDocument();
+  });
+
   it("shows a goal in place of the operator's lower third, then gives it back when the goal clears", () => {
     vi.spyOn(Date, "now").mockReturnValue(1_000);
     const updateState = vi.fn();
     const lowerThird = { active: true, title: "Second intermission", subtitle: "" };
     const goalHighlight = { team: "home", scorer: "17 Jordan Miller", assist1: "9 Sam Patel", expiresAt: 16_000 };
-    const mockStore = (jumbotronGoalHighlight: unknown) =>
+    const mockStore = (streamGoalHighlight: unknown) =>
       vi.mocked(useStore).mockReturnValue({
-        gameState: { ...baseGameState, lowerThird, jumbotronGoalHighlight },
+        gameState: { ...baseGameState, lowerThird, streamGoalHighlight },
         ensureInitialized: vi.fn(),
         updateState,
         serverTimeOffsetMs: 0,
@@ -189,6 +202,7 @@ describe("Overlay Component", () => {
     expect(shown()).toHaveLength(1);
     expect(shown()[0]).toHaveTextContent("Second intermission");
     // Clearing the goal never rewrites the operator's text.
+    for (const [patch] of updateState.mock.calls) expect(patch).not.toHaveProperty("jumbotronGoalHighlight");
     for (const [patch] of updateState.mock.calls) expect(patch).not.toHaveProperty("lowerThird");
   });
 

@@ -333,6 +333,7 @@ export function createScoreboardServer(options: ScoreboardServerOptions = {}) {
           rotation: { enabled: false, intervalSeconds: 30, startedAt: 0 },
         },
         jumbotronGoalHighlight: null,
+        streamGoalHighlight: null,
       },
       fromLegacyState: false,
     };

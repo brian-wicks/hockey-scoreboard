@@ -111,6 +111,15 @@ export interface PreshowSettings {
   rotation?: PreshowRotation;
 }
 
+/** A goal shown on a screen for a few seconds, until expiresAt (server time). */
+export interface GoalHighlight {
+  team: "home" | "away";
+  scorer: string;
+  assist1?: string;
+  assist2?: string;
+  expiresAt: number;
+}
+
 export interface GameState {
   homeTeam: TeamState;
   awayTeam: TeamState;
@@ -137,13 +146,10 @@ export interface GameState {
   /** How the overlay draws the lower third. Defaults to "ticker". */
   lowerThirdStyle?: "ticker" | "card";
   preshow?: PreshowSettings;
-  jumbotronGoalHighlight?: {
-    team: "home" | "away";
-    scorer: string;
-    assist1?: string;
-    assist2?: string;
-    expiresAt: number;
-  } | null;
+  /** A goal on the jumbotron, shown only while the clock is stopped. */
+  jumbotronGoalHighlight?: GoalHighlight | null;
+  /** A goal in the stream overlay's lower third. */
+  streamGoalHighlight?: GoalHighlight | null;
   serverTime?: number;
 }
 

@@ -61,7 +61,11 @@ export default function JumbotronScoreboard() {
     jumbotronGoalHighlight: null,
   };
 
-  const { homeTeam, awayTeam, period, jumbotronGradientsEnabled, jumbotronGoalHighlight } = safeState;
+  const { homeTeam, awayTeam, period, jumbotronGradientsEnabled } = safeState;
+  // The server clears the goal when the clock starts. Until that arrives, the running clock
+  // still wins, so a goal never covers it during play.
+  const storedGoalHighlight = safeState.jumbotronGoalHighlight;
+  const jumbotronGoalHighlight = safeState.clock?.isRunning ? null : storedGoalHighlight;
   const lowerThird = safeState.lowerThird ?? { active: false, title: "", subtitle: "" };
   const periodLabel = formatPeriodLabel(period);
   const homeLabel = formatTeamLabel(homeTeam.name, homeTeam.abbreviation);
@@ -91,8 +95,8 @@ export default function JumbotronScoreboard() {
   const awayPenaltyRows = penaltyRows(awayPenalties);
 
   useEffect(() => {
-    if (!jumbotronGoalHighlight) return;
-    const remainingMs = jumbotronGoalHighlight.expiresAt - (Date.now() + serverTimeOffsetMs);
+    if (!storedGoalHighlight) return;
+    const remainingMs = storedGoalHighlight.expiresAt - (Date.now() + serverTimeOffsetMs);
     if (remainingMs <= 0) {
       updateState({
         jumbotronGoalHighlight: null,
@@ -105,7 +109,7 @@ export default function JumbotronScoreboard() {
       });
     }, remainingMs + 50);
     return () => window.clearTimeout(timer);
-  }, [jumbotronGoalHighlight?.expiresAt, serverTimeOffsetMs, updateState]);
+  }, [storedGoalHighlight?.expiresAt, serverTimeOffsetMs, updateState]);
 
   const inCorner = gameState?.jumbotronLayout === "rink";
   const matchScreenPixels = gameState?.jumbotronMatchScreenPixels !== false;

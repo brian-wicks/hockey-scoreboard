@@ -62,6 +62,24 @@ describe("JumbotronScoreboard", () => {
     vi.restoreAllMocks();
   });
 
+  it("keeps the scores up while the clock runs, even with a goal set", () => {
+    const goal = { team: "home", scorer: "#9 Smith", expiresAt: Date.now() + 60_000 };
+    currentState = { ...baseState, jumbotronGoalHighlight: goal, clock: { timeRemaining: 60000, isRunning: true, lastUpdate: Date.now() } } as any;
+    const { rerender } = render(<JumbotronScoreboard />);
+    expect(screen.queryByText("#9 Smith")).not.toBeInTheDocument();
+    expect(screen.getByText("STM")).toBeInTheDocument();
+
+    currentState = { ...baseState, jumbotronGoalHighlight: goal } as any;
+    rerender(<JumbotronScoreboard />);
+    expect(screen.getByText("#9 Smith")).toBeInTheDocument();
+  });
+
+  it("ignores a goal sent only to the stream", () => {
+    currentState = { ...baseState, streamGoalHighlight: { team: "home", scorer: "#9 Smith", expiresAt: Date.now() + 60_000 } } as any;
+    render(<JumbotronScoreboard />);
+    expect(screen.queryByText("#9 Smith")).not.toBeInTheDocument();
+  });
+
   it("renders period label and team labels", () => {
     render(<JumbotronScoreboard />);
     expect(screen.getByText("2ND PERIOD")).toBeInTheDocument();
@@ -177,6 +195,13 @@ describe("JumbotronScoreboard", () => {
       expect(screen.getByTestId("fit-board")).toContainElement(screen.getByTestId("rink-board"));
     });
 
+    it("draws penalty rows at 42px, larger than the rink software's 30px", () => {
+      currentState = rinkState();
+      render(<JumbotronScoreboard />);
+      const row = screen.getAllByTestId("rink-penalty")[0];
+      for (const cell of Array.from(row.children) as HTMLElement[]) expect(cell.style.fontSize).toBe("42px");
+    });
+
     it("shows a goal inside the board", () => {
       currentState = rinkState({
         jumbotronGoalHighlight: { team: "home", scorer: "#9 Smith", assist1: "#4 Jones", expiresAt: Date.now() + 60_000 },
@@ -185,6 +210,18 @@ describe("JumbotronScoreboard", () => {
       expect(screen.getByTestId("rink-goal-team")).toHaveTextContent("Newcastle Wildcats B Goal");
       expect(screen.getByTestId("rink-goal-scorer")).toHaveTextContent("#9 Smith");
       expect(screen.getByTestId("rink-goal-assists")).toHaveTextContent("Assists: #4 Jones");
+    });
+
+    it("keeps the board up while the clock runs, and shows the goal when it stops", () => {
+      const goal = { team: "home", scorer: "#9 Smith", expiresAt: Date.now() + 60_000 };
+      currentState = rinkState({ jumbotronGoalHighlight: goal, clock: { timeRemaining: 60_000, isRunning: true, lastUpdate: Date.now() } });
+      const { rerender } = render(<JumbotronScoreboard />);
+      expect(screen.queryByTestId("rink-goal-scorer")).not.toBeInTheDocument();
+      expect(screen.getByTestId("rink-clock")).toBeInTheDocument();
+
+      currentState = rinkState({ jumbotronGoalHighlight: goal, clock: { timeRemaining: 60_000, isRunning: false, lastUpdate: Date.now() } });
+      rerender(<JumbotronScoreboard />);
+      expect(screen.getByTestId("rink-goal-scorer")).toHaveTextContent("#9 Smith");
     });
   });
 });

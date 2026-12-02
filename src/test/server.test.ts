@@ -403,6 +403,27 @@ describe("server API", () => {
     client.close();
   });
 
+  it("ends a goal on the jumbotron when the clock starts, and leaves the stream's alone", async () => {
+    const userId = "user-goal-highlight-clock-test";
+    const baseUrl = `http://localhost:${port}`;
+    const shareId = await createShare(baseUrl, userId);
+    const client = createClient(baseUrl, { transports: ["websocket"], forceNew: true, auth: { token: userId } });
+    await new Promise<void>((resolve) => client.on("connect", () => resolve()));
+
+    const goal = { team: "home", scorer: "#9 Smith", expiresAt: Date.now() + 60_000 };
+    client.emit("updateGameState", { jumbotronGoalHighlight: goal, streamGoalHighlight: goal } as any);
+    await new Promise((r) => setTimeout(r, 100));
+    client.emit("startClock");
+    await new Promise((r) => setTimeout(r, 100));
+    client.emit("stopClock");
+    await new Promise((r) => setTimeout(r, 100));
+
+    const state = await (await fetch(`${baseUrl}/api/share/${shareId}/state`)).json();
+    expect(state.jumbotronGoalHighlight).toBeNull();
+    expect(state.streamGoalHighlight).toEqual(goal);
+    client.close();
+  });
+
   it("closes a penalty as expired (not manual) once its clock tick reaches zero", async () => {
     const userId = "user-penalty-expire-test";
     const baseUrl = `http://localhost:${port}`;
@@ -442,6 +463,20 @@ describe("server API", () => {
       return { client, read, send, shareId };
     };
     const penalty = (id: string) => ({ id, playerNumber: "10", infraction: "HOOK", duration: 120000, timeRemaining: 120000 });
+
+    it("won't put a goal on the jumbotron while the clock runs, but will on the stream", async () => {
+      const { client, read, send } = await connectPatchClient("patch-goal-highlight-running");
+      client.emit("startClock");
+      await new Promise((r) => setTimeout(r, 100));
+      const goal = { team: "home", scorer: "#9 Smith", expiresAt: Date.now() + 60_000 };
+      expect(await send({ opId: "a", fields: { jumbotronGoalHighlight: goal, streamGoalHighlight: goal } })).toEqual({ ok: true });
+
+      const state = await read();
+      expect(state.jumbotronGoalHighlight).toBeNull();
+      expect(state.streamGoalHighlight).toEqual(goal);
+      client.emit("stopClock");
+      client.close();
+    });
 
     it("logs goals and adds to a newer score", async () => {
       const { client, read, send } = await connectPatchClient("patch-goals");

@@ -266,6 +266,8 @@ export function registerSocketEvents({
         context.clockStartedAt = null;
         reconcileRunningClock(userId, context.gameState);
       }
+      // The jumbotron only shows a goal while play is stopped.
+      if (context.gameState.clock.isRunning) context.gameState.jumbotronGoalHighlight = null;
       // The ack goes first so the client has stopped counting this change as in transit by
       // the time the state that includes it arrives.
       respond({ ok: true });
@@ -286,6 +288,8 @@ export function registerSocketEvents({
         const startedAt = clockPressTime(scope, gameState.clock.lastUpdate);
         gameState.clock.isRunning = true;
         gameState.clock.lastUpdate = startedAt;
+        // Play restarting ends a goal on the jumbotron for good, so stopping again doesn't bring it back.
+        gameState.jumbotronGoalHighlight = null;
         context.clockStartedAt = startedAt;
         reconcileRunningClock(userId, gameState);
         if (!gameState.clock.isRunning) context.clockStartedAt = null;

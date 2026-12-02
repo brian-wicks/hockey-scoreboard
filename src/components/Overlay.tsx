@@ -275,13 +275,13 @@ export default function Overlay({
     if (!gameState) return;
   }, [gameState]);
 
-  const jumbotronGoalHighlight = gameState?.jumbotronGoalHighlight;
+  const streamGoalHighlight = gameState?.streamGoalHighlight;
   useEffect(() => {
-    if (!jumbotronGoalHighlight) return;
-    const remainingMs = jumbotronGoalHighlight.expiresAt - (Date.now() + serverTimeOffsetMs);
+    if (!streamGoalHighlight) return;
+    const remainingMs = streamGoalHighlight.expiresAt - (Date.now() + serverTimeOffsetMs);
     const hide = () => {
       updateState({
-        jumbotronGoalHighlight: null,
+        streamGoalHighlight: null,
       });
     };
     if (remainingMs <= 0) {
@@ -290,7 +290,7 @@ export default function Overlay({
     }
     const timer = window.setTimeout(hide, remainingMs + 50);
     return () => window.clearTimeout(timer);
-  }, [jumbotronGoalHighlight?.expiresAt, serverTimeOffsetMs, updateState]);
+  }, [streamGoalHighlight?.expiresAt, serverTimeOffsetMs, updateState]);
 
   useEffect(() => {
     if (!gameState) return;
@@ -421,11 +421,11 @@ export default function Overlay({
   if (!gameState) return null;
 
   const { homeTeam, awayTeam, period, lowerThird } = gameState;
-  const goalLowerThird = jumbotronGoalHighlight?.scorer
+  const goalLowerThird = streamGoalHighlight?.scorer
     ? {
-        team: jumbotronGoalHighlight.team,
-        scorer: jumbotronGoalHighlight.scorer,
-        assists: [jumbotronGoalHighlight.assist1 ?? "", jumbotronGoalHighlight.assist2 ?? ""].filter(Boolean),
+        team: streamGoalHighlight.team,
+        scorer: streamGoalHighlight.scorer,
+        assists: [streamGoalHighlight.assist1 ?? "", streamGoalHighlight.assist2 ?? ""].filter(Boolean),
       }
     : undefined;
   const scoringTeamData = goalSting.team === "home" ? homeTeam : awayTeam;
