@@ -3,7 +3,8 @@ import { type CSSProperties, type ReactNode, useLayoutEffect, useRef } from "rea
 /*
  * The rink's own scoreboard software, redrawn for the 800×360 corner (see CornerFrame).
  * Every position and size below was measured from a screenshot of that software, so
- * swapping between the two doesn't move anything on the big screen.
+ * swapping between the two doesn't move anything on the big screen. The penalty rows are
+ * the one exception (see PENALTY_SIZE).
  */
 
 // Arial's ascent is 0.905em and its descent 0.212em, so with line-height 1 the baseline
@@ -128,18 +129,21 @@ export function rinkPeriodNumber(period: string | null | undefined) {
   return leadingDigits ? leadingDigits[0] : raw;
 }
 
-// Two penalties per team can run at once on the ice; more than that won't fit.
-const PENALTY_BASELINES = [292, 332];
+// Two penalties per team can run at once on the ice; more than that won't fit. The rows are
+// larger than the rink software's 30px so they can be read from the far end of the rink:
+// 42px is as big as two rows go between the headings and the foot of the board.
+const PENALTY_BASELINES = [298, 345];
+const PENALTY_SIZE = 42;
 
 function PenaltyColumn({ penalties, numberX, timeX }: { penalties: RinkPenalty[]; numberX: number; timeX: number }) {
   return (
     <>
       {penalties.slice(0, PENALTY_BASELINES.length).map((penalty, index) => (
         <div key={penalty.id} data-testid="rink-penalty">
-          <Text size={30} centerX={numberX} baseline={PENALTY_BASELINES[index]} color={YELLOW} width={100}>
+          <Text size={PENALTY_SIZE} centerX={numberX} baseline={PENALTY_BASELINES[index]} color={YELLOW} width={100}>
             {penalty.number}
           </Text>
-          <Text size={30} centerX={timeX} baseline={PENALTY_BASELINES[index]} color={YELLOW} width={120}>
+          <Text size={PENALTY_SIZE} centerX={timeX} baseline={PENALTY_BASELINES[index]} color={YELLOW} width={120}>
             {penalty.remaining}
           </Text>
         </div>

@@ -18,10 +18,10 @@ beforeEach(() => {
 describe("useDropdownPlacement", () => {
   it("drops up when there is not enough space below", async () => {
     const original = HTMLElement.prototype.getBoundingClientRect;
-    HTMLElement.prototype.getBoundingClientRect = () =>
-      ({
-        top: 300,
-        bottom: 380,
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      return ({
+        top: "viewportProbe" in this.dataset ? 0 : 300,
+        bottom: "viewportProbe" in this.dataset ? 0 : 380,
         left: 0,
         right: 0,
         width: 0,
@@ -30,6 +30,7 @@ describe("useDropdownPlacement", () => {
         y: 0,
         toJSON: () => ({}),
       }) as any;
+    };
 
     Object.defineProperty(window, "innerHeight", { value: 420, configurable: true });
 
@@ -59,10 +60,18 @@ describe("useDropdownPlacement with the on-screen keyboard", () => {
   const originalRect = HTMLElement.prototype.getBoundingClientRect;
   const originalViewport = Object.getOwnPropertyDescriptor(window, "visualViewport");
   let fieldTop = 0;
+  let probeTop = 0;
+  let probeLeft = 0;
+  const rectAt = (top: number, left: number) =>
+    ({ top, bottom: top, left, right: left, width: 0, height: 0, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
 
   beforeEach(() => {
-    HTMLElement.prototype.getBoundingClientRect = () =>
-      ({ top: fieldTop, bottom: fieldTop + 30, left: 40, right: 200, width: 160, height: 30, x: 40, y: fieldTop, toJSON: () => ({}) }) as DOMRect;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      if ("viewportProbe" in this.dataset) return rectAt(probeTop, probeLeft);
+      return { top: fieldTop, bottom: fieldTop + 30, left: 40, right: 200, width: 160, height: 30, x: 40, y: fieldTop, toJSON: () => ({}) } as DOMRect;
+    };
+    probeTop = 0;
+    probeLeft = 0;
     Object.defineProperty(window, "innerHeight", { value: 1000, configurable: true });
   });
 
@@ -107,6 +116,20 @@ describe("useDropdownPlacement with the on-screen keyboard", () => {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     });
     expect(screen.getByTestId("placement").textContent).toBe("down@234");
+  });
+
+  it("corrects for Safari measuring from the visible area when it slides the view up for the keyboard", async () => {
+    // Safari slid the view down 300px to show a field at the foot of the page. It reports the
+    // field 300px higher than where position: fixed would put it, and the probe shows that.
+    Object.defineProperty(window, "visualViewport", { value: { offsetTop: 300, height: 500 }, configurable: true });
+    probeTop = -300;
+    fieldTop = 100;
+
+    render(<Harness />);
+    await act(async () => {});
+
+    // The field sits at 400 in fixed space with 370px visible below it (300 + 500 - 430).
+    expect(screen.getByTestId("placement").textContent).toBe("down@434");
   });
 
   it("anchors a drop-up list by its bottom edge with a transform instead of CSS bottom", () => {

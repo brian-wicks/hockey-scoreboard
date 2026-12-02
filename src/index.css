@@ -22,9 +22,10 @@
 }
 
 .jumbotron-period-label {
-  font-size: 3.25em;
-  letter-spacing: 0.22em;
-  color: rgba(255, 255, 255, 0.82);
+  font-size: 5.25em;
+  letter-spacing: 0.16em;
+  line-height: 1;
+  color: #fff;
 }
 
 /* Full screen, the frame is the viewport. In the corner layout the 800×360 corner-board
@@ -805,19 +806,21 @@
 .jumbotron-penalty-column {
   display: flex;
   flex-direction: column;
-  gap: 0.945em;
+  gap: 0.6em;
+  min-width: 0;
 }
 
 .jumbotron-penalty-column.right {
   text-align: right;
 }
 
+/* Penalties fill the space under the scores so they can be read from the far end of the rink. */
 .jumbotron-penalty-row {
   display: flex;
   align-items: baseline;
   gap: 1em;
   white-space: nowrap;
-  line-height: 2em;
+  line-height: 1.1;
 }
 
 .jumbotron-penalty-row.right {
@@ -825,7 +828,7 @@
 }
 
 .jumbotron-penalty-number {
-  font-size: 3em;
+  font-size: 6.5em;
   font-weight: 700;
   color: #fff;
   text-align: center;
@@ -833,13 +836,15 @@
 }
 
 .jumbotron-penalty-desc {
-  font-size: 2em;
+  font-size: 4em;
   color: #fff;
   letter-spacing: 0.05em;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .jumbotron-penalty-time {
-  font-size: 3em;
+  font-size: 6.5em;
   color: #facc15;
   font-weight: 700;
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;

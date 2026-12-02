@@ -17,8 +17,7 @@ interface Placement {
 const VIEWPORT_PADDING_PX = 8;
 const GAP_PX = 4;
 
-/** The part of the page that can actually be seen, in the same coordinates as
- * getBoundingClientRect and position: fixed. On an iPad with the on-screen keyboard up
+/** The part of the page that can actually be seen, in position: fixed coordinates. On an iPad with the on-screen keyboard up
  * this is shorter than window.innerHeight suggests and may be scrolled down, so the
  * keyboard isn't counted as room for the list. */
 function visibleArea() {
@@ -27,8 +26,34 @@ function visibleArea() {
   return { top: viewport.offsetTop, bottom: viewport.offsetTop + viewport.height };
 }
 
+let probe: HTMLDivElement | null = null;
+
+/** Where getBoundingClientRect puts the top-left corner of position: fixed space. Usually
+ * (0, 0). Safari on iPad measures from the visible area instead, so when the keyboard opens
+ * over a field near the foot of the page and Safari slides the view down to show it, every
+ * measured rect is off by that slide and a list placed from it lands too high. An empty
+ * fixed element at 0, 0 measures the difference in any browser. */
+function fixedOrigin() {
+  if (!probe || !probe.isConnected) {
+    probe = document.createElement("div");
+    probe.dataset.viewportProbe = "";
+    probe.setAttribute("aria-hidden", "true");
+    probe.style.cssText = "position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none";
+    document.body.appendChild(probe);
+  }
+  const rect = probe.getBoundingClientRect();
+  return { top: rect.top, left: rect.left };
+}
+
 function measurePlacement(container: HTMLElement): Placement {
-  const rect = container.getBoundingClientRect();
+  const measured = container.getBoundingClientRect();
+  const origin = fixedOrigin();
+  // The field's position in the same space the list is placed in.
+  const rect = {
+    top: measured.top - origin.top,
+    bottom: measured.bottom - origin.top,
+    left: measured.left - origin.left,
+  };
   const visible = visibleArea();
   const availableBelow = visible.bottom - rect.bottom - VIEWPORT_PADDING_PX;
   const availableAbove = rect.top - visible.top - VIEWPORT_PADDING_PX;
