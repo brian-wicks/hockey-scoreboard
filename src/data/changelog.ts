@@ -11,6 +11,27 @@ export interface ChangelogEntry {
 
 export const changelogEntries: ChangelogEntry[] = [
   {
+    version: '1.15.8',
+    date: '2026-12-02',
+    sections: {
+      added: [
+        'Add separate buttons to show a goal on the stream or the jumbotron.',
+      ],
+      changed: [
+        'Goals show for 10 seconds instead of 15.',
+        'The jumbotron only shows a goal while the clock is stopped.',
+        'Make penalties on the jumbotron larger.',
+        'Make the period label on the jumbotron larger.',
+        'The lower third uses the card style by default.',
+      ],
+      fixed: [
+        'Fix name lists appearing in the wrong place for penalties when iPad keyboard opens.',
+        'Fix goals sometimes leaving the screen too early.',
+        'Fix GOAL text being hard to read on light team colours.',
+      ],
+    },
+  },
+  {
     version: '1.15.7',
     date: '2026-12-01',
     sections: {
