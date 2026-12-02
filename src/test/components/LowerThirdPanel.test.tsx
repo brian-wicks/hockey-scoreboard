@@ -42,10 +42,10 @@ describe("LowerThirdPanel Component", () => {
     });
   });
 
-  it("switches between the ticker and card styles", () => {
+  it("starts on the card style and switches to the ticker", () => {
     render(<LowerThirdPanel updateState={mockUpdateState} />);
-    expect(screen.getByRole("button", { name: "Ticker" })).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(screen.getByRole("button", { name: "Card" }));
-    expect(mockUpdateState).toHaveBeenCalledWith({ lowerThirdStyle: "card" });
+    expect(screen.getByRole("button", { name: "Card" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Ticker" }));
+    expect(mockUpdateState).toHaveBeenCalledWith({ lowerThirdStyle: "ticker" });
   });
 });

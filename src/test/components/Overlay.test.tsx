@@ -191,6 +191,8 @@ describe("Overlay Component", () => {
     const shown = () => screen.getAllByTestId("lower-third").filter((el) => el.classList.contains("lt-show"));
     expect(shown()).toHaveLength(1);
     expect(shown()[0]).toHaveTextContent("#17 Jordan Miller");
+    // No style has been picked, so the card is used.
+    expect(shown()[0]).toHaveAttribute("data-style", "card");
     expect(shown()[0]).not.toHaveTextContent("Second intermission");
     // The goal is drawn after, so on top of, the operator's message as it slides away.
     const [first, second] = screen.getAllByTestId("lower-third");

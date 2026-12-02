@@ -6,8 +6,8 @@ import { CommitInput } from "./ui/CommitInput";
 type LowerThirdStyle = NonNullable<GameState["lowerThirdStyle"]>;
 
 const STYLES: Array<{ value: LowerThirdStyle; label: string }> = [
-  { value: "ticker", label: "Ticker" },
   { value: "card", label: "Card" },
+  { value: "ticker", label: "Ticker" },
 ];
 
 interface LowerThirdPanelProps {
@@ -16,7 +16,7 @@ interface LowerThirdPanelProps {
   lowerThirdStyle?: LowerThirdStyle;
 }
 
-export default function LowerThirdPanel({ updateState, lowerThird, lowerThirdStyle = "ticker" }: LowerThirdPanelProps) {
+export default function LowerThirdPanel({ updateState, lowerThird, lowerThirdStyle = "card" }: LowerThirdPanelProps) {
   const currentLowerThird = lowerThird ?? { active: false, title: "", subtitle: "" };
   const editText = (changes: { title?: string; subtitle?: string }) =>
     updateState({ lowerThird: { ...currentLowerThird, ...changes } });

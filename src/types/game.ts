@@ -134,7 +134,7 @@ export interface GameState {
     title: string;
     subtitle?: string;
   };
-  /** How the overlay draws the lower third. Defaults to "ticker". */
+  /** How the overlay draws the lower third. Defaults to "card". */
   lowerThirdStyle?: "ticker" | "card";
   preshow?: PreshowSettings;
   /** A goal on the jumbotron, shown only while the clock is stopped. */

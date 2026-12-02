@@ -34,7 +34,7 @@ describe("LowerThird", () => {
   afterEach(() => vi.useRealTimers());
 
   it("draws a goal on the ticker with the logo, scorer and assists but not the team name", () => {
-    render(<LowerThird active goal={goal} homeTeam={homeTeam} awayTeam={awayTeam} />);
+    render(<LowerThird active goal={goal} style="ticker" homeTeam={homeTeam} awayTeam={awayTeam} />);
     const strip = screen.getByTestId("lower-third");
     expect(strip).toHaveAttribute("data-style", "ticker");
     expect(strip.style.getPropertyValue("--lt-team")).toBe("#1d4ed8");
@@ -54,6 +54,22 @@ describe("LowerThird", () => {
     expect(screen.getByText("#17 Jordan Miller").closest(".lt-card-title")).not.toBeNull();
     expect(screen.getByText("Assists #9 Sam Patel, #22 Ade Okafor")).toBeInTheDocument();
     expect(card).not.toHaveTextContent("Ice Hawks");
+  });
+
+  it("uses the card style when no style is set", () => {
+    render(<LowerThird active goal={goal} homeTeam={homeTeam} awayTeam={awayTeam} />);
+    expect(screen.getByTestId("lower-third")).toHaveAttribute("data-style", "card");
+  });
+
+  it.each(["card", "ticker"] as const)("puts dark text on a light team colour and light text on a dark one (%s)", (style) => {
+    const { unmount } = render(
+      <LowerThird active goal={goal} style={style} homeTeam={team({ color: "#ffd700" })} awayTeam={awayTeam} />,
+    );
+    expect(screen.getByTestId("lower-third").style.getPropertyValue("--lt-team-text")).toBe("#000000");
+    unmount();
+
+    render(<LowerThird active goal={goal} style={style} homeTeam={team({ color: "#1d4ed8" })} awayTeam={awayTeam} />);
+    expect(screen.getByTestId("lower-third").style.getPropertyValue("--lt-team-text")).toBe("#ffffff");
   });
 
   it("shows a typed message without the goal parts", () => {

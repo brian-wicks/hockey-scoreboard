@@ -1,5 +1,6 @@
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { GameState, TeamState } from "../../store";
+import { getReadableTextColor } from "../../utils/color";
 
 export type LowerThirdStyle = NonNullable<GameState["lowerThirdStyle"]>;
 
@@ -91,7 +92,7 @@ interface LowerThirdProps {
   awayTeam: TeamState;
 }
 
-export default function LowerThird({ active, goal: goalProp, title = "", subtitle = "", style = "ticker", homeTeam, awayTeam }: LowerThirdProps) {
+export default function LowerThird({ active, goal: goalProp, title = "", subtitle = "", style = "card", homeTeam, awayTeam }: LowerThirdProps) {
   // Only render once it has been shown, so loading the overlay doesn't play the hide animation.
   const [phase, setPhase] = useState<"hidden" | "showing" | "hiding">(active ? "showing" : "hidden");
   // What was on screen when it was last active. It stays up while the hide animation plays,
@@ -122,7 +123,10 @@ export default function LowerThird({ active, goal: goalProp, title = "", subtitl
   const team = goal ? (goal.team === "home" ? homeTeam : awayTeam) : undefined;
   const assists = goal ? goal.assists.filter(Boolean).map(formatPlayer).join(", ") : "";
   const stateClass = phase === "showing" ? "lt-show" : "lt-hide";
-  const teamStyle = team ? ({ "--lt-team": team.color } as CSSProperties) : undefined;
+  // Text on the team colour switches between black and white so it stays readable.
+  const teamStyle = team
+    ? ({ "--lt-team": team.color, "--lt-team-text": getReadableTextColor(team.color) } as CSSProperties)
+    : undefined;
 
   if (style === "card") {
     return (
